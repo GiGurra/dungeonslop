@@ -347,7 +347,7 @@ func (r *run) step(s Step) error {
 		if err != nil {
 			return err
 		}
-		return r.click(at[0], at[1])
+		return r.clickView(at[0], at[1])
 	case s.Drag != nil:
 		a, err := r.screen(s.Drag[0])
 		if err != nil {
@@ -373,9 +373,9 @@ func (r *run) step(s Step) error {
 			return err
 		}
 		if at == nil {
-			return fmt.Errorf("clickHero: hero %d is not on the map", s.ClickHero)
+			return fmt.Errorf("clickHero: hero %d is not where a click can pick it", s.ClickHero)
 		}
-		return r.click(at.X, at.Y)
+		return r.clickView(at.X, at.Y)
 	case s.Call != "":
 		args, err := json.Marshal(s.Args)
 		if err != nil {
@@ -424,6 +424,20 @@ func (r *run) screen(t []float64) ([2]float64, error) {
 	var at struct{ X, Y float64 }
 	err := r.p.eval(fmt.Sprintf("__ds.screen(%v, %v)", t[0]+0.5, t[1]+0.5), &at)
 	return [2]float64{at.X, at.Y}, err
+}
+
+// clickView clicks the game view at (x, y): it fails if a HUD element is on top
+// there (a player could not click through it either).
+func (r *run) clickView(x, y float64) error {
+	var under string
+	js := fmt.Sprintf("(() => { const e = document.elementFromPoint(%v, %v); return e && e.id === 'view' ? '' : (e ? e.outerHTML.slice(0, 60) : 'nothing'); })()", x, y)
+	if err := r.p.eval(js, &under); err != nil {
+		return err
+	}
+	if under != "" {
+		return fmt.Errorf("the view at %.0f,%.0f is covered by %s", x, y, under)
+	}
+	return r.click(x, y)
 }
 
 // click moves the mouse there first (hover state, as a hand would), then clicks.

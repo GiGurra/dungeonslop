@@ -39,3 +39,14 @@ test('step sends one tick at a time and waits for each ack', async () => {
   assert.equal(await api.ready(), true);
   delete globalThis.window;
 });
+
+test('heroPoint: the first point up from the feet that picks the hero', async () => {
+  const { heroPoint } = await import('./testapi.js');
+  const canvas = { getBoundingClientRect: () => ({ left: 10, top: 20 }) };
+  const seen = [];
+  const pick = (x, y) => { seen.push([x, y]); return y <= 70 ? 5 : 0; }; // canvas-local px
+  assert.deepEqual(heroPoint({ x: 110, y: 100 }, 5, pick, canvas), { x: 110, y: 90 });
+  assert.deepEqual(seen[0], [100, 80]);
+  assert.equal(heroPoint({ x: 110, y: 100 }, 6, pick, canvas), null);
+  assert.deepEqual(heroPoint({ x: 1, y: 2 }, 5, pick, null), { x: 1, y: 2 });
+});

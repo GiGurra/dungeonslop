@@ -1,6 +1,9 @@
 {"description": "the hand picks a hero up where it is drawn and puts them down", "seed": 1, "steps": [
-  {"until": {"path": "heroes[state=seeking].#", "eq": 1}, "max": 200},
-  {"ticks": 5},
+  {"key": "3"},
+  {"drag": [[18, 14], [19, 14]]},
+  {"ticks": 1},
+  {"expect": {"path": "tile.18.14.room", "eq": "pen"}},
+  {"until": {"path": "heroes[state=seeking].0.y", "ge": 13000}, "max": 400},
   {"key": "8"},
   {"expect": {"path": "ui.tool", "eq": "hand"}},
   {"clickHero": 5},
