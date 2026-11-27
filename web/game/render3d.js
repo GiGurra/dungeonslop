@@ -4,14 +4,14 @@
 // by game/scene.js; this file owns the GL, the camera and picking.
 import { prelude } from '../gen/glsl/index.js';
 import { MAX_LIGHTS } from '../gen/glsl/torchlight.js';
-import { TILE_GLSL, MAT } from '../assets/materials.js';
+import { TILE_GLSL } from '../assets/materials.js';
 import { gridMesh, STRIDE } from '../engine/gridmesh.js';
 import { unitCube, BOX_FLOATS } from '../engine/boxes.js';
 import { program, attribs } from '../engine/glutil.js';
 import * as C from '../engine/camera.js';
 import { project } from '../engine/math.js';
 import { rayGrid, rayCapsule } from '../engine/gridpick.js';
-import { dragPlan, planMode, PLAN_COLORS } from './buildpreview.js';
+import { dragPlan, planMode, planMask, PLAN_COLORS } from './buildpreview.js';
 import { cellsOf, meshKey, decor, dynamic, effectsOf, effects, isSlap, solid, WALL } from './scene.js';
 
 const TILE_VS = `#version 300 es
@@ -36,7 +36,7 @@ in vec3 vWorld; in vec3 vNrm; in float vAo; flat in vec2 vCell; flat in int vMat
 uniform vec4 uSel; // tile rect x0, z0, x1, z1 (inclusive); x0 > x1: none
 uniform vec3 uSelCol;
 uniform float uPlan; // a room drag (buildpreview.js planMode): 0 none, 1 affordable, 2 too dear
-uniform vec2 uHeart; // the Heart's tile: the rest of its dais (scene.js onDais) is plain floor
+uniform highp usampler2D uPlanMask; // per tile (buildpreview.js planMask): 255 takes it, 128 doesn't
 out vec4 outCol;
 float gEmit;
 ${TILE_GLSL}
@@ -49,9 +49,9 @@ void main(){
   if (vCell.x >= uSel.x && vCell.x <= uSel.z && vCell.y >= uSel.y && vCell.y <= uSel.w) {
     vec2 q = vWorld.xz;
     if (uPlan > 0.5) {
-      // Floor that takes the room: tinted (too dear: red and hatched, not just red).
+      // Tiles the drag takes: tinted (too dear: red and hatched, not just red).
       // Anything else under the drag: greyed out with an X on top.
-      if (vMat == ${MAT.floor} || (vMat == ${MAT.heart} && vCell != uHeart)) {
+      if (texelFetch(uPlanMask, ivec2(vCell), 0).r > 200u) {
         float hatch = uPlan > 1.5 ? step(0.5, fract((q.x + q.y) * 3.0)) : 0.0;
         c = mix(c, uSelCol, 0.3 + 0.35 * hatch);
       } else {
@@ -107,6 +107,13 @@ export class Render3D {
     this.fxTick = -1;
     this.tileProg = program(gl, TILE_VS, TILE_FS);
     this.boxProg = program(gl, BOX_VS, BOX_FS);
+    // The drag plan's per-tile mask (uploadPlan); an integer texture, so nearest only.
+    this.planTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.planTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, 1, 1, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, new Uint8Array(1));
+    this.planKey = '';
     // Tiles
     this.tileVao = gl.createVertexArray();
     this.tileBuf = gl.createBuffer();
@@ -281,9 +288,13 @@ export class Render3D {
       const [a, b] = sel;
       gl.uniform4f(tp.u('uSel'), Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
     } else gl.uniform4f(tp.u('uSel'), 1, 1, 0, 0);
-    const mode = planMode(dragPlan(store, ui));
+    const plan = dragPlan(store, ui);
+    const mode = planMode(plan);
     gl.uniform1f(tp.u('uPlan'), mode);
-    gl.uniform2f(tp.u('uHeart'), s.heart.x, s.heart.y);
+    if (mode) this.uploadPlan(plan, s.w, s.h);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.planTex);
+    gl.uniform1i(tp.u('uPlanMask'), 0);
     gl.uniform3fv(tp.u('uSelCol'), mode ? PLAN_COLORS[mode] : ui.tool === 'sell' ? [1, 0.4, 0.3] : [1, 0.85, 0.4]);
     gl.bindVertexArray(this.tileVao);
     gl.drawElements(gl.TRIANGLES, this.tileCount, gl.UNSIGNED_INT, 0);
@@ -298,6 +309,17 @@ export class Render3D {
       gl.drawElementsInstanced(gl.TRIANGLES, this.cubeCount, gl.UNSIGNED_SHORT, 0, list.n);
     }
     gl.bindVertexArray(null);
+  }
+
+  // uploadPlan puts a drag plan's per-tile mask in planTex (only when it changed).
+  uploadPlan(plan, w, h) {
+    const gl = this.gl;
+    const key = `${w}x${h}:` + plan.tiles.map((t) => (t.ok ? 1 : 0)).join('') + `@${plan.tiles[0]?.x},${plan.tiles[0]?.y},${plan.tiles.length}`;
+    if (key === this.planKey) return;
+    this.planKey = key;
+    gl.bindTexture(gl.TEXTURE_2D, this.planTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, w, h, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, planMask(plan, w, h));
   }
 
   // setLights keeps the MAX_LIGHTS lights nearest the camera's focus (dynamic ones

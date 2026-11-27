@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from './state.js';
-import { dragPlan, planMode, costLabel, planState } from './buildpreview.js';
+import { dragPlan, planMode, costLabel, planState, planMask } from './buildpreview.js';
 
 // 4x1: floor, floor, rock, floor. Tile codes: tiles.js (kind in the low bits: floor 2, rock 1).
 function store(mana) {
@@ -37,4 +37,23 @@ test('affordable, too dear, nowhere: mode, label, state', () => {
   assert.equal(planMode(null), 0);
   assert.equal(costLabel(null), null);
   assert.deepEqual(planState(null), { mode: 0 });
+});
+
+test('restock: dragging over treasure previews the coins to fill it', async () => {
+  const s = new Store();
+  // 3x1: treasure L1 (floor + treasure*8 + 1*64), treasure L2, floor. Caps 6 per level.
+  s.apply({ tick: 1, w: 3, h: 1, mana: 100, tiles: [2 + 24 + 64, 2 + 24 + 128, 2], gold: [[0, 6], [1, 4]], heroes: [], minions: [], events: [],
+    rooms: [], treasure: { perLevel: 6, coinCost: 5, autoEvery: 30 } }, 0);
+  const p = dragPlan(s, { tool: 'restock', drag: { a: { x: 0, y: 0 }, b: { x: 2, y: 0 } } });
+  assert.deepEqual(p.tiles.map((t) => t.ok), [false, true, false]); // full, 8 short, not treasure
+  assert.equal(p.coins, 8);
+  assert.deepEqual(costLabel(p), { cls: 'ok', tiles: '1 tile · 8 coins', cost: '40', need: '' });
+  const full = dragPlan(s, { tool: 'restock', drag: { a: { x: 0, y: 0 }, b: { x: 0, y: 0 } } });
+  assert.equal(costLabel(full).need, 'no treasure to fill here');
+});
+
+test('planMask: a byte per map tile, 255 takes it, 128 does not, 0 outside', () => {
+  const m = planMask({ tiles: [{ x: 1, y: 0, ok: true }, { x: 2, y: 0, ok: false }, { x: 9, y: 9, ok: true }] }, 3, 2);
+  assert.deepEqual(Array.from(m), [0, 255, 128, 0, 0, 0]);
+  assert.deepEqual(Array.from(planMask(null, 2, 1)), [0, 0]);
 });
