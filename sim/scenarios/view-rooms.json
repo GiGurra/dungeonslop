@@ -1,0 +1,20 @@
+{"description": "the keeper's view with every early room, dig marks, a dig under way, heroes and the hand (for eyes: snapshots)", "seed": 1, "steps": [
+  {"call": "send", "args": [{"t": "build", "room": "pen", "x0": 18, "y0": 14, "x1": 19, "y1": 14}]},
+  {"call": "send", "args": [{"t": "build", "room": "spikes", "x0": 21, "y0": 14, "x1": 22, "y1": 14}]},
+  {"call": "send", "args": [{"t": "build", "room": "treasure", "x0": 18, "y0": 18, "x1": 19, "y1": 18}]},
+  {"call": "send", "args": [{"t": "dig", "x0": 23, "y0": 15, "x1": 25, "y1": 17}]},
+  {"ticks": 2},
+  {"expect": {"path": "tile.18.14.room", "eq": "pen"}},
+  {"expect": {"path": "tile.21.14.room", "eq": "spikes"}},
+  {"expect": {"path": "tile.18.18.room", "eq": "treasure"}},
+  {"expect": {"path": "tile.24.16.mark", "eq": true}},
+  {"until": {"path": "heroes.#", "ge": 1}, "max": 300},
+  {"ticks": 30},
+  {"snapshot": "rooms"},
+  {"until": {"path": "heroes[state=seeking].0.y", "ge": 13000}, "max": 400},
+  {"key": "8"},
+  {"clickHero": 5},
+  {"ticks": 1},
+  {"expect": {"path": "hand", "eq": 5}},
+  {"snapshot": "carried"}
+]}
