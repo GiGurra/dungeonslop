@@ -3,10 +3,16 @@
   {"at": 0, "cmd": {"t": "build", "x0": 20, "y0": 13, "x1": 20, "y1": 13, "room": "spikes"}},
   {"at": 1, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
   {"at": 2, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
-  {"at": 3, "cmd": {"t": "upgrade", "x": 20, "y": 13}}],
+  {"at": 3, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
+  {"at": 55, "cmd": {"t": "pickup", "id": 5}},
+  {"at": 56, "cmd": {"t": "drop", "x": 20, "y": 13}}],
  "expect": [
   {"at": 4, "path": "tile.20.13.level", "eq": 4},
-  {"at": 250, "path": "stats.deaths", "eq": 1},
-  {"at": 250, "path": "heroes.0.state", "eq": "dead"},
-  {"at": 250, "path": "rep", "lt": 500}
+  {"at": 55, "path": "heroes.0.lvl", "eq": 1},
+  {"at": 55, "path": "heroes.0.reach", "le": 3},
+  {"at": 57, "path": "heroes.0.state", "eq": "dead"},
+  {"at": 70, "path": "stats.deaths", "eq": 1},
+  {"at": 70, "path": "heroes.0.state", "eq": "dead"},
+  {"at": 70, "path": "rep", "eq": 350},
+  {"at": 657, "path": "heroes.0.state", "eq": "gone"}
  ]}

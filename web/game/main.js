@@ -3,6 +3,7 @@ import { Store } from './state.js';
 import { TOOLS, commandFor } from './tools.js';
 import { Render2D } from './render2d.js';
 import { mountHud } from './hud.js';
+import { mountAudio } from './audio.js';
 
 const store = new Store();
 const canvas = document.getElementById('view');
@@ -11,6 +12,7 @@ const cam = { x: 20.5, y: 12, scale: 28 };
 let now = 0; // frame clock (ms), from requestAnimationFrame
 
 let ws = null;
+const msgHooks = new Set(); // extra listeners on server messages (testapi.js)
 const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 
 const ui = {
@@ -22,6 +24,7 @@ const ui = {
   listeners: new Set(),
   setTool(t) { ui.tool = t; ui.changed(); },
   setSpeed(n) { send({ t: 'speed', speed: n }); },
+  send(m) { send(m); },
   changed() { for (const f of ui.listeners) f(); },
 };
 
@@ -32,6 +35,7 @@ function connect() {
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.t === 'snap') store.apply(m, now);
+    for (const f of msgHooks) f(m);
   };
   ws.onclose = () => { ws = null; requestAnimationFrame(reconnectSoon); };
 }
@@ -49,10 +53,16 @@ function toTile(ev) {
   return { f: { x: fx, y: fy }, t: { x: Math.floor(fx), y: Math.floor(fy) } };
 }
 
+// toScreen is toTile's inverse: a point in tiles (float) to viewport px.
+function toScreen(fx, fy) {
+  const r = canvas.getBoundingClientRect();
+  return { x: r.left + r.width / 2 + (fx - cam.x) * cam.scale, y: r.top + r.height / 2 + (fy - cam.y) * cam.scale };
+}
+
 function heroNear(f) {
   let best = 0, bestD = 0.5;
   for (const h of store.cur?.heroes || []) {
-    if (h.state === 'dead' || h.state === 'town' || h.state === 'carried') continue;
+    if (h.state === 'dead' || h.state === 'gone' || h.state === 'town' || h.state === 'carried') continue;
     const p = store.pos('heroes', h.id, now);
     const d = Math.hypot(p.x - f.x, p.y - f.y);
     if (d < bestD) { best = h.id; bestD = d; }
@@ -108,5 +118,9 @@ function frame(t) {
 }
 
 mountHud(document.getElementById('hud'), store, ui);
+mountAudio({ store, ui });
 connect();
+if (new URLSearchParams(location.search).has('test')) { // the test API (window.__ds): cmd/sim, TESTING.md
+  import('./testapi.js').then((m) => m.install({ store, ui, cam, view, toScreen, send, onMsg: (f) => msgHooks.add(f), now: () => now }));
+}
 requestAnimationFrame(frame);

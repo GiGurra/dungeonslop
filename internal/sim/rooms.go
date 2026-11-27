@@ -18,13 +18,14 @@ type RoomDef struct {
 	Harm  int // percent of max HP an attempt costs a hero of the same level
 	XP    int // XP per room level for a hero of the same level
 	Gold  int // treasure: gold per build or upgrade
+	Burst int // percent of the harm dealt on the first tick (the rest spreads out)
 }
 
 // Rooms are the room types, indexed by RoomType.
 var Rooms = [...]RoomDef{
 	NoRoom:   {Name: "none"},
 	Pen:      {Name: "pen", Cost: 100, Ticks: 30, Harm: 40, XP: 12},
-	Spikes:   {Name: "spikes", Cost: 50, Ticks: 10, Harm: 35, XP: 8},
+	Spikes:   {Name: "spikes", Cost: 50, Ticks: 10, Harm: 35, XP: 8, Burst: 60},
 	Treasure: {Name: "treasure", Cost: 80, Ticks: 5, Gold: 3},
 }
 

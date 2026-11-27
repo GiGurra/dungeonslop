@@ -1,0 +1,18 @@
+{"name": "resurrect", "seed": 1,
+ "steps": [
+  {"at": 0, "cmd": {"t": "build", "x0": 20, "y0": 13, "x1": 20, "y1": 13, "room": "spikes"}},
+  {"at": 1, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
+  {"at": 2, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
+  {"at": 3, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
+  {"at": 55, "cmd": {"t": "pickup", "id": 5}},
+  {"at": 56, "cmd": {"t": "drop", "x": 20, "y": 13}},
+  {"at": 100, "cmd": {"t": "resurrect", "id": 5}}],
+ "expect": [
+  {"at": 100, "path": "heroes.0.state", "eq": "dead"},
+  {"at": 101, "path": "heroes.0.state", "eq": "town"},
+  {"at": 101, "path": "stats.resurrections", "eq": 1},
+  {"at": 101, "path": "rep", "eq": 450},
+  {"at": 101, "path": "events[t=resurrect].#", "eq": 1},
+  {"at": 800, "path": "heroes.0.state", "ne": "town"},
+  {"at": 800, "path": "heroes.0.state", "ne": "gone"}
+ ]}

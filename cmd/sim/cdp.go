@@ -1,0 +1,402 @@
+package main
+
+// A minimal Chrome DevTools Protocol client: just enough to open isolated
+// pages, evaluate JS and take screenshots. Uses the websocket library the game
+// server already depends on, so the harness adds no dependencies.
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+type browser struct {
+	cmd     *exec.Cmd
+	conn    *websocket.Conn
+	dataDir string
+
+	mu      sync.Mutex
+	nextID  int
+	pending map[int]chan cdpResp
+	logs    map[string][]string // sessionId -> console errors
+}
+
+// guard is the hang guard on one CDP call.
+func (b *browser) guard() time.Duration { return cdpTimeout }
+
+type cdpResp struct {
+	Result json.RawMessage `json:"result"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+// findChrome returns a Chrome/Chromium binary: $CHROME, then common locations.
+func findChrome() (string, error) {
+	if p := os.Getenv("CHROME"); p != "" {
+		return p, nil
+	}
+	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "/opt/google/chrome/chrome"} {
+		if p, err := exec.LookPath(name); err == nil {
+			return p, nil
+		}
+	}
+	return "", errors.New("no Chrome found; set CHROME=/path/to/chrome")
+}
+
+// launchBrowser starts headless Chrome, retrying: a cold CI runner sometimes
+// doesn't get Chrome up within the timeout, which says nothing about the game.
+// softCompositing: put pages together in software (lockstep and case pages,
+// which draw only when asked: on SwiftShader's GPU compositing an idle page
+// cost ~0.3 of a core, 5 booted pages 1.4 cores, enough to stretch a boot past
+// 30 s on a loaded CI runner). Not for realtime pages: drawing WebGL every
+// frame, each frame would be read back for it (lag-compensation's views went
+// stale on 4 cores).
+func launchBrowser(width, height int, softCompositing bool) (*browser, error) {
+	var err error
+	for attempt := 1; attempt <= 3; attempt++ {
+		var b *browser
+		if b, err = launchBrowserOnce(width, height, softCompositing); err == nil {
+			return b, nil
+		}
+		log.Printf("chrome launch attempt %d: %v", attempt, err)
+	}
+	return nil, err
+}
+
+func launchBrowserOnce(width, height int, softCompositing bool) (*browser, error) {
+	bin, err := findChrome()
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp("", "ds-sim-chrome-")
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(bin,
+		"--headless=new", "--no-sandbox", "--mute-audio", "--no-first-run",
+		"--enable-unsafe-swiftshader", "--use-angle=swiftshader",
+		"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
+		fmt.Sprintf("--window-size=%d,%d", width, height),
+		"--remote-debugging-port=0", "--user-data-dir="+dir, "about:blank")
+	if softCompositing { // WebGL still renders in the GPU process; only putting the page together moves
+		cmd.Args = append(cmd.Args[:len(cmd.Args)-1], "--disable-gpu-compositing", "about:blank")
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	// Chrome prints its DevTools websocket URL on stderr.
+	urlCh := make(chan string, 1)
+	go func() {
+		re := regexp.MustCompile(`DevTools listening on (ws://\S+)`)
+		sc := bufio.NewScanner(stderr)
+		for sc.Scan() {
+			if m := re.FindStringSubmatch(sc.Text()); m != nil {
+				urlCh <- m[1]
+			}
+		}
+	}()
+	var wsURL string
+	select {
+	case wsURL = <-urlCh:
+	case <-time.After(20 * time.Second): // wall: hang guard (Chrome start)
+		_ = cmd.Process.Kill()
+		_ = os.RemoveAll(dir)
+		return nil, errors.New("chrome did not start")
+	}
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		return nil, err
+	}
+	b := &browser{cmd: cmd, conn: conn, dataDir: dir, pending: map[int]chan cdpResp{}, logs: map[string][]string{}}
+	go b.readLoop()
+	return b, nil
+}
+
+func (b *browser) readLoop() {
+	for {
+		var m struct {
+			ID        int             `json:"id"`
+			Method    string          `json:"method"`
+			SessionID string          `json:"sessionId"`
+			Params    json.RawMessage `json:"params"`
+			cdpResp
+		}
+		if err := b.conn.ReadJSON(&m); err != nil {
+			return
+		}
+		if m.ID != 0 {
+			b.mu.Lock()
+			ch := b.pending[m.ID]
+			delete(b.pending, m.ID)
+			b.mu.Unlock()
+			if ch != nil {
+				ch <- m.cdpResp
+			}
+			continue
+		}
+		// Keep page errors and console errors/warnings: they go into the snapshot JSON.
+		switch m.Method {
+		case "Runtime.exceptionThrown":
+			var p struct {
+				Details struct {
+					Text      string `json:"text"`
+					Exception struct {
+						Description string `json:"description"`
+					} `json:"exception"`
+				} `json:"exceptionDetails"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			b.addLog(m.SessionID, "exception: "+p.Details.Text+" "+p.Details.Exception.Description)
+		case "Runtime.consoleAPICalled":
+			var p struct {
+				Type string `json:"type"`
+				Args []struct {
+					Value       any    `json:"value"`
+					Description string `json:"description"`
+				} `json:"args"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			if p.Type == "error" || p.Type == "warning" {
+				parts := []string{}
+				for _, a := range p.Args {
+					if a.Value != nil {
+						parts = append(parts, fmt.Sprint(a.Value))
+					} else {
+						parts = append(parts, a.Description)
+					}
+				}
+				b.addLog(m.SessionID, p.Type+": "+strings.Join(parts, " "))
+			}
+		}
+	}
+}
+
+func (b *browser) addLog(session, line string) {
+	b.mu.Lock()
+	b.logs[session] = append(b.logs[session], line)
+	b.mu.Unlock()
+}
+
+func (b *browser) takeLogs(session string) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	l := b.logs[session]
+	delete(b.logs, session)
+	return l
+}
+
+// call sends a CDP command (to the browser, or to a page when session != "").
+func (b *browser) call(session, method string, params any, out any) error {
+	b.mu.Lock()
+	b.nextID++
+	id := b.nextID
+	ch := make(chan cdpResp, 1)
+	b.pending[id] = ch
+	msg := map[string]any{"id": id, "method": method, "params": params}
+	if session != "" {
+		msg["sessionId"] = session
+	}
+	// A deadline on the write too: a Chrome that stops reading would else
+	// block it, holding b.mu, and with it every call on this browser, forever.
+	_ = b.conn.SetWriteDeadline(time.Now().Add(b.guard())) // wall: hang guard
+	err := b.conn.WriteJSON(msg)
+	b.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	select {
+	case r := <-ch:
+		if r.Error != nil {
+			return fmt.Errorf("%s: %s", method, r.Error.Message)
+		}
+		if out != nil {
+			return json.Unmarshal(r.Result, out)
+		}
+		return nil
+	case <-time.After(b.guard()): // wall: hang guard (one CDP call)
+		return fmt.Errorf("%s: timeout", method)
+	}
+}
+
+// page is one isolated browser context (own storage) with one tab.
+type page struct {
+	b       *browser
+	session string
+	ctx     string // browser context id
+}
+
+// dispose closes the tab and its browser context (its storage goes with it).
+func (p *page) dispose() {
+	_ = p.b.call("", "Target.disposeBrowserContext", map[string]any{"browserContextId": p.ctx}, nil)
+}
+
+// pageInit is what a page gets before its own scripts run.
+type pageInit struct {
+	scripts  []string // Page.addScriptToEvaluateOnNewDocument (lockstep: vclock.js)
+	throttle float64  // Emulation.setCPUThrottlingRate (> 1: that many times slower)
+}
+
+func (b *browser) newPage(url string, width, height int, init ...pageInit) (*page, error) {
+	var ctx struct {
+		ID string `json:"browserContextId"`
+	}
+	if err := b.call("", "Target.createBrowserContext", map[string]any{}, &ctx); err != nil {
+		return nil, err
+	}
+	var tgt struct {
+		ID string `json:"targetId"`
+	}
+	if err := b.call("", "Target.createTarget", map[string]any{"url": "about:blank", "browserContextId": ctx.ID, "newWindow": true}, &tgt); err != nil {
+		return nil, err
+	}
+	var att struct {
+		Session string `json:"sessionId"`
+	}
+	if err := b.call("", "Target.attachToTarget", map[string]any{"targetId": tgt.ID, "flatten": true}, &att); err != nil {
+		return nil, err
+	}
+	p := &page{b: b, session: att.Session, ctx: ctx.ID}
+	type cmd struct {
+		m string
+		p any
+	}
+	cmds := []cmd{
+		{"Page.enable", map[string]any{}},
+		{"Runtime.enable", map[string]any{}},
+		{"Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false}},
+		{"Emulation.setFocusEmulationEnabled", map[string]any{"enabled": true}},
+	}
+	for _, in := range init {
+		for _, src := range in.scripts {
+			cmds = append(cmds, cmd{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": src}})
+		}
+		if in.throttle > 1 {
+			cmds = append(cmds, cmd{"Emulation.setCPUThrottlingRate", map[string]any{"rate": in.throttle}})
+		}
+	}
+	cmds = append(cmds, cmd{"Page.navigate", map[string]any{"url": url}})
+	for _, c := range cmds {
+		if err := b.call(p.session, c.m, c.p, nil); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+// eval runs a JS expression (promises awaited) and decodes its JSON value into out.
+func (p *page) eval(expr string, out any) error {
+	var r struct {
+		Result struct {
+			Value json.RawMessage `json:"value"`
+		} `json:"result"`
+		Exception *struct {
+			Text      string `json:"text"`
+			Exception struct {
+				Description string `json:"description"`
+			} `json:"exception"`
+		} `json:"exceptionDetails"`
+	}
+	err := p.b.call(p.session, "Runtime.evaluate", map[string]any{"expression": expr, "awaitPromise": true, "returnByValue": true}, &r)
+	if err != nil {
+		return err
+	}
+	if r.Exception != nil {
+		return fmt.Errorf("%s %s", r.Exception.Text, r.Exception.Exception.Description)
+	}
+	if out != nil && len(r.Result.Value) > 0 {
+		return json.Unmarshal(r.Result.Value, out)
+	}
+	return nil
+}
+
+func (p *page) screenshot() ([]byte, error) {
+	var r struct {
+		Data []byte `json:"data"` // base64 in JSON, decoded by encoding/json
+	}
+	// optimizeForSpeed: faster zlib, still lossless (~0.48 -> 0.34 s a shot under SwiftShader).
+	err := p.b.call(p.session, "Page.captureScreenshot", map[string]any{"format": "png", "optimizeForSpeed": true}, &r)
+	return r.Data, err
+}
+
+// cdpTimeout: a hang guard on one CDP call (wall time).
+const cdpTimeout = 60 * time.Second
+
+// kill ends Chrome at once, without a CDP call (a stuck one may hold b.mu):
+// every call in flight or to come on it fails instead of waiting.
+func (b *browser) kill() {
+	if b.cmd.Process != nil {
+		_ = b.cmd.Process.Kill()
+	}
+	_ = b.conn.Close()
+}
+
+func (b *browser) close() {
+	_ = b.call("", "Browser.close", map[string]any{}, nil)
+	_ = b.conn.Close()
+	done := make(chan struct{})
+	go func() { _ = b.cmd.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second): // wall: hang guard (Chrome exit)
+		_ = b.cmd.Process.Kill()
+	}
+	_ = os.RemoveAll(b.dataDir)
+}
+
+// click presses and releases the left mouse button at (x, y): a trusted input
+// event, so the page gets user activation.
+func (p *page) click(x, y float64) error {
+	for _, typ := range []string{"mousePressed", "mouseReleased"} {
+		err := p.b.call(p.session, "Input.dispatchMouseEvent", map[string]any{"type": typ, "x": x, "y": y, "button": "left", "clickCount": 1}, nil)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// mouse sends one trusted mouse event: typ is mouseMoved, mousePressed or
+// mouseReleased; down says whether the left button is held.
+func (p *page) mouse(typ string, x, y float64, down bool) error {
+	m := map[string]any{"type": typ, "x": x, "y": y, "button": "none", "buttons": 0}
+	if typ != "mouseMoved" || down {
+		m["button"], m["buttons"] = "left", 1
+	}
+	if typ == "mousePressed" || typ == "mouseReleased" {
+		m["clickCount"] = 1
+	}
+	if typ == "mouseReleased" {
+		m["buttons"] = 0
+	}
+	return p.b.call(p.session, "Input.dispatchMouseEvent", m, nil)
+}
+
+// key presses and releases one key (a printable one: its text is the key).
+func (p *page) key(k string) error {
+	for _, typ := range []string{"keyDown", "keyUp"} {
+		m := map[string]any{"type": typ, "key": k}
+		if typ == "keyDown" && len([]rune(k)) == 1 {
+			m["text"] = k
+		}
+		if err := p.b.call(p.session, "Input.dispatchKeyEvent", m, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}

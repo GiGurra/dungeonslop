@@ -6,6 +6,8 @@ type Minion struct {
 	mover
 	Target int // tile index it digs (-1: none)
 	State  MinionState
+
+	searched int // TilesVer+1 of its last fruitless search (0: never searched)
 }
 
 // MinionState is what a minion is doing.
@@ -64,6 +66,9 @@ func (w *World) stepMinion(m *Minion) {
 
 // findDig sends an idle minion to the nearest marked rock next to a tile it can reach.
 func (w *World) findDig(m *Minion) {
+	if m.searched == w.TilesVer+1 {
+		return // nothing changed since it last found no work
+	}
 	f := w.flood(m.tile())
 	for _, i := range f.order {
 		x, y := i%w.W, i/w.W
@@ -81,4 +86,5 @@ func (w *World) findDig(m *Minion) {
 			return
 		}
 	}
+	m.searched = w.TilesVer + 1
 }

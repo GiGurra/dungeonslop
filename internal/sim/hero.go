@@ -16,6 +16,8 @@ type Hero struct {
 	mover
 	Bravery int // flees below this percent of max HP
 	Greed   int // 0..10: how much treasure pulls
+	Daring  int // 0..2: how many levels above its own a hero will take on
+	Scars   int // bad memories (fled, died): each one lowers what it dares
 	Mood    int // -5..5: how the visit is going
 
 	Target   int   // tile index heading for / attempting (-1: none)
@@ -28,6 +30,7 @@ type Hero struct {
 	Explored bool  // looked around this visit (wandered to the far end)
 	wander   bool  // leaving via the far end
 	ReturnAt int   // tick it comes back from town
+	DiedAt   int   // tick it died (the resurrection window runs from here)
 }
 
 // HeroState is what a hero is doing.
@@ -39,10 +42,11 @@ const (
 	Leaving                     // walking back to the portal
 	InTown                      // away: healing, levelling, coming back
 	Carried                     // in the keeper's hand
-	Dead
+	Dead                        // a body: the keeper can still resurrect it (ResurrectTicks)
+	Gone                        // dead for good
 )
 
-var heroStateNames = [...]string{"seeking", "attempting", "leaving", "town", "carried", "dead"}
+var heroStateNames = [...]string{"seeking", "attempting", "leaving", "town", "carried", "dead", "gone"}
 
 func (s HeroState) String() string { return heroStateNames[s] }
 
@@ -50,7 +54,7 @@ func (s HeroState) String() string { return heroStateNames[s] }
 const HeroSpeed = 150
 
 // XPToNext is the XP a hero of level l needs for the next level.
-func XPToNext(l int) int { return 100 * l }
+func XPToNext(l int) int { return 100 * l * l }
 
 // HeroMaxHP is a hero's max HP at level l.
 func HeroMaxHP(l int) int { return 50 + 25*l }
@@ -67,7 +71,7 @@ var heroNames = []string{
 func (w *World) heroesAlive() int {
 	n := 0
 	for _, h := range w.Heroes {
-		if h.State != Dead {
+		if h.State != Dead && h.State != Gone {
 			n++
 		}
 	}
@@ -77,6 +81,26 @@ func (w *World) heroesAlive() int {
 // SpawnInterval is the ticks between new heroes at a reputation: 20 s at the start,
 // faster when the surface likes us.
 func SpawnInterval(rep int) int { return 200 * 1000 / (rep + 500) }
+
+// Tier is the level of the heroes the dungeon's fame draws now: it grows with the
+// square root of the experience handed out (tier t at TierXP*(t-1)^2), up to MaxLevel.
+// New heroes arrive at most two levels below it.
+func (w *World) Tier() int { return min(MaxLevel, 1+isqrt(w.Stats.XPGiven/TierXP)) }
+
+// TierXP scales the fame curve.
+const TierXP = 500
+
+func isqrt(n int) int {
+	r := 0
+	for (r+1)*(r+1) <= n {
+		r++
+	}
+	return r
+}
+
+// Reach is the hardest challenge level a hero will try: its own level, plus its
+// daring less its scars.
+func (h *Hero) Reach() int { return h.Level + max(0, h.Daring-h.Scars) }
 
 // spawn lets a new hero in when one is due, and returning ones back from town.
 func (w *World) spawn() {
@@ -97,9 +121,10 @@ func (w *World) spawn() {
 		name = fmt.Sprintf("%s %d", name, k+1)
 	}
 	w.nameCursor++
+	tier := w.Tier()
 	h := &Hero{
-		ID: w.newID(), Name: name, Level: 1,
-		Bravery: w.Rng.Range(20, 40), Greed: w.Rng.Range(0, 10),
+		ID: w.newID(), Name: name, Level: w.Rng.Range(max(1, tier-2), tier),
+		Bravery: w.Rng.Range(20, 40), Greed: w.Rng.Range(0, 10), Daring: w.Rng.Range(0, 2),
 	}
 	w.Heroes = append(w.Heroes, h)
 	w.enter(h)
@@ -114,6 +139,9 @@ func (w *World) enter(h *Hero) {
 	w.Stats.Visits++
 	w.emit(Event{T: "arrive", Hero: h.ID})
 }
+
+// mood changes a hero's mood, within -5..5.
+func (h *Hero) mood(d int) { h.Mood = max(-5, min(5, h.Mood+d)) }
 
 func (h *Hero) visited(i int) bool {
 	for _, v := range h.Visited {
@@ -145,6 +173,9 @@ func (w *World) choose(h *Hero) {
 		}
 		if t.Room == Treasure && t.Gold == 0 {
 			continue
+		}
+		if t.Room.isChallenge() && t.Level > h.Reach() {
+			continue // "Nope."
 		}
 		score := f.dist[i] * 10
 		if t.Room == Treasure {
@@ -183,6 +214,10 @@ func (w *World) leave(h *Hero) {
 func (w *World) stepHero(h *Hero) {
 	switch h.State {
 	case Seeking:
+		if h.Target < 0 && h.HP*2 < h.MaxHP {
+			w.leave(h) // half dead: enough for one visit
+			return
+		}
 		if h.Target < 0 {
 			w.choose(h)
 			if h.State != Seeking {
@@ -198,6 +233,11 @@ func (w *World) stepHero(h *Hero) {
 		}
 	case Attempting:
 		w.stepAttempt(h)
+	case Dead:
+		if w.Tick-h.DiedAt >= ResurrectTicks {
+			h.State = Gone
+			w.emit(Event{T: "gone", Hero: h.ID})
+		}
 	case Leaving:
 		if h.walk(HeroSpeed) {
 			if h.wander {
@@ -228,7 +268,8 @@ func (w *World) stepAttempt(h *Hero) {
 	def := Rooms[t.Room]
 	h.Elapsed++
 	if t.Room.isChallenge() {
-		due := h.Harm * h.Elapsed / def.Ticks
+		burst := h.Harm * def.Burst / 100
+		due := burst + (h.Harm-burst)*h.Elapsed/def.Ticks
 		h.HP -= due - h.Dealt
 		h.Dealt = due
 		if h.HP <= 0 {
@@ -238,7 +279,8 @@ func (w *World) stepAttempt(h *Hero) {
 		if h.HP*100 < h.MaxHP*h.Bravery && h.Elapsed < def.Ticks {
 			xp := AttemptXP(t.Room, t.Level, h.Level) * h.Elapsed / def.Ticks / 2
 			w.gain(h, xp)
-			h.Mood -= 2
+			h.mood(-2)
+			h.Scars++
 			w.Stats.Flees++
 			w.emit(Event{T: "flee", Hero: h.ID, N: xp})
 			h.Visited = append(h.Visited, h.Target)
@@ -256,7 +298,7 @@ func (w *World) stepAttempt(h *Hero) {
 			t.Gold--
 			h.Gold++
 			h.VisitGP++
-			h.Mood++
+			h.mood(1)
 			w.changed()
 			w.emit(Event{T: "loot", Hero: h.ID, X: x, Y: y})
 		}
@@ -264,14 +306,13 @@ func (w *World) stepAttempt(h *Hero) {
 		xp := AttemptXP(t.Room, t.Level, h.Level)
 		w.gain(h, xp)
 		if xp >= AttemptXP(t.Room, h.Level, h.Level) {
-			h.Mood++
+			h.mood(1)
 		} else {
-			h.Mood-- // boring
+			h.mood(-1) // boring
 		}
 		w.Stats.Completions++
 		w.emit(Event{T: "complete", Hero: h.ID, X: x, Y: y, N: xp})
 	}
-	h.Mood = max(-5, min(5, h.Mood))
 	h.State, h.Target = Seeking, -1
 }
 
@@ -284,11 +325,42 @@ func (w *World) gain(h *Hero, xp int) {
 }
 
 func (w *World) die(h *Hero) {
-	h.HP, h.State, h.Path = 0, Dead, nil
+	h.HP, h.State, h.Path, h.DiedAt = 0, Dead, nil, w.Tick
 	w.Mana += 25 * h.Level // a little, once
-	w.rep(-150)
+	w.rep(-DeathRep)
 	w.Stats.Deaths++
 	w.emit(Event{T: "death", Hero: h.ID})
+}
+
+// Death and resurrection.
+const (
+	DeathRep       = 150           // reputation a death costs
+	ResurrectRep   = 100           // of which a resurrection wins back
+	ResurrectTicks = 60 * TickHz   // how long a body waits for one
+	ResurrectCost  = 50            // mana per hero level
+	ResurrectTown  = 2 * TownTicks // the recovery in town takes longer
+)
+
+// resurrect brings a dead hero back: it wakes in town (minus this visit's XP, with a
+// new scar and a grudge) and the surface forgives most of the death.
+func (w *World) resurrect(id int) error {
+	h := w.hero(id)
+	if h == nil || h.State != Dead {
+		return fmt.Errorf("no body of hero %d to resurrect", id)
+	}
+	cost := ResurrectCost * h.Level
+	if cost > w.Mana {
+		return fmt.Errorf("not enough mana: %d needed", cost)
+	}
+	w.Mana -= cost
+	h.XP = max(0, h.XP-h.VisitXP)
+	h.Scars++
+	h.State, h.Target, h.Path = InTown, -1, nil
+	h.ReturnAt = w.Tick + ResurrectTown
+	w.rep(ResurrectRep)
+	w.Stats.Resurrections++
+	w.emit(Event{T: "resurrect", Hero: h.ID, N: cost})
+	return nil
 }
 
 // exit sends a hero to town through the portal: it levels up there, and the surface
@@ -304,6 +376,9 @@ func (w *World) exit(h *Hero) {
 		h.XP -= XPToNext(h.Level)
 		h.Level++
 		w.emit(Event{T: "levelup", Hero: h.ID, N: h.Level})
+	}
+	if h.Scars > 0 {
+		h.Scars-- // time in town heals a bad memory
 	}
 	h.State, h.Target, h.Path = InTown, -1, nil
 	h.ReturnAt = w.Tick + TownTicks + w.Rng.Intn(100)
@@ -350,8 +425,13 @@ func (w *World) drop(x, y int) error {
 	}
 	h.X, h.Y = center(x), center(y)
 	h.State, h.Target, h.wander = Seeking, -1, false
-	h.Mood = max(-5, h.Mood-1) // "Put me down!"
+	h.mood(-1) // "Put me down!"
 	w.Hand.Hero = 0
 	w.emit(Event{T: "drop", Hero: h.ID, X: x, Y: y})
+	if i := w.idx(x, y); w.Tiles[i].Room.isChallenge() && !w.occupied(i, h) {
+		// Dropped into a challenge: no choice, no matter how hard. Keepers, mind this.
+		h.Target, h.Path = i, nil
+		w.startAttempt(h)
+	}
 	return nil
 }

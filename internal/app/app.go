@@ -24,6 +24,10 @@ type Options struct {
 	Ticks func() (<-chan struct{}, func())
 	// Seed makes every session's dungeon (0: derive from nothing, i.e. seed 0).
 	Seed uint32
+	// TestClock (--test): the client drives each session's clock ({"t":"tick","n":N}
+	// runs N clock ticks, then a {"t":"ticked"} ack) and Ticks is not used. Only who
+	// drives the clock changes: a clock tick is the same Tick() as in production.
+	TestClock bool
 }
 
 // New returns the HTTP handler.
@@ -41,20 +45,30 @@ func New(o Options) http.Handler {
 		if err != nil {
 			return
 		}
+		s := NewSession(o.Seed)
+		if o.TestClock {
+			s.Manual = true
+			s.Serve(c, nil) // a nil channel never ticks: the client does
+			return
+		}
 		ticks, stop := o.Ticks()
 		defer stop()
-		NewSession(o.Seed).Serve(c, ticks)
+		s.Serve(c, ticks)
 	})
 	return mux
 }
 
-// In is a client message: a command ("cmd") or the game speed ("speed": N ticks per
-// tick of the clock, 0 pauses).
+// In is a client message: a command ("cmd"), the game speed ("speed": N ticks per
+// tick of the clock, 0 pauses) or, on a Manual session only, N clock ticks ("tick").
 type In struct {
 	T     string  `json:"t"`
 	Cmd   sim.Cmd `json:"cmd"`
 	Speed int     `json:"speed"`
+	N     int     `json:"n"`
 }
+
+// MaxTicksPerMsg bounds one "tick" message.
+const MaxTicksPerMsg = 1000
 
 // Session is one player's dungeon.
 type Session struct {
@@ -62,6 +76,8 @@ type Session struct {
 	Speed   int
 	sentVer int
 	ticks   int // clock ticks seen (for the periodic full resend)
+	// Manual: the client drives the clock with "tick" messages (Options.TestClock).
+	Manual bool
 }
 
 // NewSession makes a fresh dungeon.
@@ -131,6 +147,12 @@ func (s *Session) Serve(c *websocket.Conn, ticks <-chan struct{}) {
 			if !ok {
 				return
 			}
+			if m.T == "tick" {
+				if s.Manual && !s.manualTicks(c, m.N) {
+					return
+				}
+				continue
+			}
 			s.Handle(m)
 		case _, ok := <-ticks:
 			if !ok {
@@ -142,4 +164,15 @@ func (s *Session) Serve(c *websocket.Conn, ticks <-chan struct{}) {
 			}
 		}
 	}
+}
+
+// manualTicks runs n clock ticks for the client (Manual), each snapshot sent as the
+// real clock's would be, then the ack carrying the world's tick. False: the socket died.
+func (s *Session) manualTicks(c *websocket.Conn, n int) bool {
+	for range max(0, min(MaxTicksPerMsg, n)) {
+		if err := c.WriteMessage(websocket.TextMessage, s.Tick()); err != nil {
+			return false
+		}
+	}
+	return c.WriteJSON(map[string]any{"t": "ticked", "tick": s.W.Tick}) == nil
 }

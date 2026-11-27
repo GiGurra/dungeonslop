@@ -64,11 +64,11 @@ func TestHeroVisitLoop(t *testing.T) {
 // Heroes level up in town when they have the XP.
 func TestLevelUpOnExit(t *testing.T) {
 	w := New(Config{Seed: 1})
-	h := &Hero{ID: 99, Level: 1, XP: 250, State: Leaving}
+	h := &Hero{ID: 99, Level: 1, XP: 550, State: Leaving}
 	w.Heroes = append(w.Heroes, h)
 	w.exit(h)
-	if h.Level != 2 || h.XP != 150 {
-		t.Fatalf("level %d xp %d, want 2 and 150 (300 needed for 3)", h.Level, h.XP)
+	if h.Level != 3 || h.XP != 50 {
+		t.Fatalf("level %d xp %d, want 3 and 50 (100 to reach 2, 400 more for 3)", h.Level, h.XP)
 	}
 }
 
@@ -114,5 +114,39 @@ func TestNoWallClock(t *testing.T) {
 		if strings.Contains(string(b), `"time"`) {
 			t.Errorf("%s imports time: the sim runs on ticks only", f.Name())
 		}
+	}
+}
+
+func TestTier(t *testing.T) {
+	w := New(Config{Seed: 1})
+	for _, c := range []struct{ xp, want int }{{0, 1}, {499, 1}, {500, 2}, {1999, 2}, {2000, 3}, {4500, 4}, {1 << 30, MaxLevel}} {
+		w.Stats.XPGiven = c.xp
+		if got := w.Tier(); got != c.want {
+			t.Errorf("Tier at %d XP = %d, want %d", c.xp, got, c.want)
+		}
+	}
+}
+
+func TestReach(t *testing.T) {
+	h := &Hero{Level: 3, Daring: 2}
+	if h.Reach() != 5 {
+		t.Fatalf("reach %d", h.Reach())
+	}
+	h.Scars = 5
+	if h.Reach() != 3 {
+		t.Fatalf("scarred reach %d: a hero always dares its own level", h.Reach())
+	}
+}
+
+func TestResurrectErrors(t *testing.T) {
+	w := New(Config{Seed: 1})
+	if err := w.resurrect(1); err == nil {
+		t.Error("resurrected a minion id")
+	}
+	h := &Hero{ID: 50, Level: 5, State: Dead}
+	w.Heroes = append(w.Heroes, h)
+	w.Mana = 10
+	if err := w.resurrect(50); err == nil {
+		t.Error("resurrected without the mana")
 	}
 }

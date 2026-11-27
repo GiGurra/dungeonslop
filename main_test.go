@@ -14,6 +14,12 @@ func TestParams(t *testing.T) {
 	if err != nil || !ran || p.Addr != "127.0.0.1:9999" || p.Seed != 7 {
 		t.Fatalf("%+v %v %v", p, ran, err)
 	}
+	if p.Test {
+		t.Fatal("test mode on by default")
+	}
+	if p, _, _ := parseParams([]string{"--test"}); !p.Test {
+		t.Fatal("--test not parsed")
+	}
 	if _, _, err := parseParams([]string{"-addr", "x"}); err == nil {
 		t.Fatal("single-dash long flag accepted")
 	}

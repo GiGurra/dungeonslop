@@ -58,7 +58,7 @@ export class Render2D {
       ctx.fill();
     }
     for (const h of s.heroes) {
-      if (h.state === 'town' || h.state === 'carried') continue;
+      if (h.state === 'town' || h.state === 'carried' || h.state === 'gone') continue;
       const p = store.pos('heroes', h.id, now);
       this.hero(h, p, h.id === ui.hover);
     }

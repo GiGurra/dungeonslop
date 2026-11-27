@@ -16,6 +16,7 @@ type Snapshot struct {
 	Heroes   []HeroSnap   `json:"heroes"`
 	Minions  []MinionSnap `json:"minions"`
 	Hand     int          `json:"hand"` // hero ID in the hand, 0 = empty
+	Tier     int          `json:"tier"` // the level of heroes the dungeon draws
 	Heart    P            `json:"heart"`
 	Portal   P            `json:"portal"`
 	Stats    Stats        `json:"stats"`
@@ -37,6 +38,8 @@ type HeroSnap struct {
 	X      int    `json:"x"`
 	Y      int    `json:"y"`
 	Target int    `json:"target"`
+	Reach  int    `json:"reach"` // the hardest challenge level it will try
+	DiedAt int    `json:"diedAt,omitempty"`
 }
 
 // MinionSnap is a minion on the wire.
@@ -52,7 +55,7 @@ func (w *World) Snapshot() Snapshot {
 	s := Snapshot{
 		Tick: w.Tick, W: w.W, H: w.H, Mana: w.Mana, Rep: w.Reputation, TilesVer: w.TilesVer,
 		Tiles: make([]int, len(w.Tiles)), Gold: [][2]int{}, Digs: [][2]int{},
-		Heroes: []HeroSnap{}, Minions: []MinionSnap{}, Hand: w.Hand.Hero,
+		Heroes: []HeroSnap{}, Minions: []MinionSnap{}, Hand: w.Hand.Hero, Tier: w.Tier(),
 		Heart: w.HeartAt, Portal: w.PortalAt, Stats: w.Stats,
 		Events: append([]Event{}, w.Events...),
 	}
@@ -69,7 +72,7 @@ func (w *World) Snapshot() Snapshot {
 		s.Heroes = append(s.Heroes, HeroSnap{
 			ID: h.ID, Name: h.Name, Level: h.Level, XP: h.XP, Next: XPToNext(h.Level),
 			HP: h.HP, MaxHP: h.MaxHP, Gold: h.Gold, Mood: h.Mood, State: h.State.String(),
-			X: h.X, Y: h.Y, Target: h.Target,
+			X: h.X, Y: h.Y, Target: h.Target, Reach: h.Reach(), DiedAt: h.DiedAt,
 		})
 	}
 	for _, m := range w.Minions {

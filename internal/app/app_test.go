@@ -84,3 +84,66 @@ func TestServeOverWebsocket(t *testing.T) {
 	}
 	t.Fatalf("build never applied: mana %d", s.Mana)
 }
+
+func dialTest(t *testing.T, o Options) *websocket.Conn {
+	t.Helper()
+	o.Client = fstest.MapFS{"index.html": {Data: []byte("x")}}
+	srv := httptest.NewServer(New(o))
+	t.Cleanup(srv.Close)
+	c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+// --test: the client steps the clock; commands sent before a tick land in it, every
+// tick sends its snapshot, then the ack. Nothing waits on real time.
+func TestTestClockLockstep(t *testing.T) {
+	c := dialTest(t, Options{TestClock: true, Ticks: func() (<-chan struct{}, func()) { panic("TestClock must not use Ticks") }})
+	var s snap
+	if err := c.ReadJSON(&s); err != nil || s.Tick != 1 {
+		t.Fatalf("first snapshot: %v tick %d", err, s.Tick)
+	}
+	c.WriteJSON(In{T: "cmd", Cmd: sim.Cmd{T: "build", X0: 18, Y0: 14, X1: 18, Y1: 14, Room: "pen"}})
+	c.WriteJSON(In{T: "tick", N: 3})
+	var ticks []int
+	for {
+		var m struct {
+			T    string `json:"t"`
+			Tick int    `json:"tick"`
+			Mana int    `json:"mana"`
+		}
+		if err := c.ReadJSON(&m); err != nil {
+			t.Fatal(err)
+		}
+		if m.T == "ticked" {
+			if m.Tick != 4 {
+				t.Fatalf("ack at tick %d, want 4", m.Tick)
+			}
+			break
+		}
+		if len(ticks) == 0 && m.Mana >= sim.StartMana-50 {
+			t.Fatalf("the command did not land in the first stepped tick: mana %d", m.Mana)
+		}
+		ticks = append(ticks, m.Tick)
+	}
+	if len(ticks) != 3 || ticks[0] != 2 || ticks[2] != 4 {
+		t.Fatalf("snapshots at ticks %v, want [2 3 4]", ticks)
+	}
+}
+
+// Outside --test a client cannot move the clock.
+func TestTickIgnoredWithoutTestClock(t *testing.T) {
+	tick := make(chan struct{})
+	c := dialTest(t, Options{Ticks: func() (<-chan struct{}, func()) { return tick, func() {} }})
+	var s snap
+	c.ReadJSON(&s)
+	c.WriteJSON(In{T: "tick", N: 5})
+	c.WriteJSON(In{T: "speed", Speed: 1}) // read after the tick message
+	tick <- struct{}{}
+	if err := c.ReadJSON(&s); err != nil || s.T != "snap" || s.Tick != 2 {
+		t.Fatalf("after a client tick request: %v %q tick %d, want snap at tick 2", err, s.T, s.Tick)
+	}
+}

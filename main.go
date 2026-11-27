@@ -24,6 +24,7 @@ type Params struct {
 	Addr string `descr:"listen address" default:":8080" env:"DUNGEONSLOP_ADDR"`
 	Dev  string `descr:"serve the client from this directory instead of the embedded copy (live edits)" optional:"true" env:"DUNGEONSLOP_DEV"`
 	Seed int    `descr:"seed for new dungeons" default:"1" env:"DUNGEONSLOP_SEED"`
+	Test bool   `descr:"test mode: each client steps its own clock (lockstep, for cmd/sim and ?test=1); rules and pacing unchanged" optional:"true"`
 }
 
 func parseParams(args []string) (p Params, ran bool, err error) {
@@ -69,8 +70,8 @@ func main() {
 	if !ran {
 		return // --help
 	}
-	h := app.New(app.Options{Version: version, Dev: p.Dev, Client: web.FS, Ticks: wallTicks, Seed: uint32(p.Seed)})
-	slog.Info("dungeonslop listening", "addr", p.Addr, "version", version, "dev", p.Dev)
+	h := app.New(app.Options{Version: version, Dev: p.Dev, Client: web.FS, Ticks: wallTicks, Seed: uint32(p.Seed), TestClock: p.Test})
+	slog.Info("dungeonslop listening", "addr", p.Addr, "version", version, "dev", p.Dev, "test", p.Test)
 	if err := http.ListenAndServe(p.Addr, h); err != nil {
 		slog.Error("server stopped", "err", err)
 		os.Exit(1)

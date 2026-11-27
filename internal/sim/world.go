@@ -90,11 +90,12 @@ type World struct {
 
 // Stats are lifetime counters.
 type Stats struct {
-	Visits      int `json:"visits"`
-	Deaths      int `json:"deaths"`
-	Flees       int `json:"flees"`
-	Completions int `json:"completions"`
-	XPGiven     int `json:"xpGiven"`
+	Visits        int `json:"visits"`
+	Deaths        int `json:"deaths"`
+	Flees         int `json:"flees"`
+	Completions   int `json:"completions"`
+	XPGiven       int `json:"xpGiven"`
+	Resurrections int `json:"resurrections"`
 }
 
 // Tunables.

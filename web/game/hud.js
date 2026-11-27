@@ -19,6 +19,8 @@ export function describe(e, heroName) {
     case 'loot': return `${n} found treasure. Delighted.`;
     case 'pickup': return `You grab ${n}. "Hey!"`;
     case 'drop': return `You put ${n} down. "Rude."`;
+    case 'resurrect': return `${n} is pulled back from the brink (-${e.n} mana). They'll remember.`;
+    case 'gone': return `${n} is gone for good.`;
     case 'error': return e.msg;
   }
   return null;
@@ -50,7 +52,10 @@ function Hud({ store, ui }) {
       ${s.heroes.length === 0 && html`<div class="hint">No heroes yet. They'll come.</div>`}
       ${s.heroes.map((x) => html`
         <div class=${'hero ' + x.state}>
-          <span>${x.name}</span><span>L${x.lvl} ${x.state === 'dead' ? '☠' : `${x.hp}/${x.maxHp}`} ${x.state}</span>
+          <span>${x.name}</span>
+          ${x.state === 'dead'
+            ? html`<button title="bring them back (they'll remember)" onClick=${() => ui.send({ t: 'cmd', cmd: { t: 'resurrect', id: x.id } })}>Resurrect ${50 * x.lvl}</button>`
+            : html`<span>L${x.lvl} ${x.state === 'gone' ? '☠' : `${x.hp}/${x.maxHp}`} ${x.state}</span>`}
         </div>`)}
     </div>
     ${lines.length > 0 && html`<div class="log panel">${lines.map((l) => html`<div class=${l.t}>${l.text}</div>`)}</div>`}
