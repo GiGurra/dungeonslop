@@ -94,18 +94,6 @@ function hand() {
   ];
 }
 
-// Dig: a pickaxe.
-function dig() {
-  return [
-    line(8, 27, 22, 9, '#8a5a30', 3),
-    path('M8 6 Q18 4 28 14 Q20 9 14 9 Q10 8 8 6 Z', IRON_HI),
-    path('M8 6 Q12 7 14 9 Q10 9 8 6 Z', IRON),
-  ];
-}
-
-// Undig: the pickaxe, struck out.
-const undig = () => [...dig(), line(5, 5, 27, 27, '#ff6a4a', 2.6)];
-
 // Locked: a rune of a question mark in a stone disk.
 function unknown() {
   return [
@@ -115,7 +103,7 @@ function unknown() {
   ];
 }
 
-const ICONS = { pen, spikes, treasure, library, golem, upgrade, sell, hand, dig, undig, unknown };
+const ICONS = { pen, spikes, treasure, library, golem, upgrade, sell, hand, unknown };
 
 // iconOps: the drawing ops for a tool's icon (an unknown id gets the locked rune).
 export function iconOps(id) {

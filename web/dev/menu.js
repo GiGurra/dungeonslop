@@ -13,11 +13,12 @@ const ROOMS = [
   { name: 'golem', cost: 250, ticks: 40, harm: 55, xp: 22, unlock: 'golem', unlocked: false },
 ];
 const ui = (tool) => ({ tool, listeners: new Set(), setTool() {}, changed() {} });
-const store = (mana) => ({ cur: { mana, maxLevel: 4, locked: ['golem'], rooms: ROOMS } });
+const HEROES = [{ id: 5, name: 'Sir Reginald' }, { id: 6, name: 'Dame Agatha the Unwise' }];
+const store = (mana, held = []) => ({ cur: { mana, maxLevel: 4, locked: ['golem'], rooms: ROOMS, held, heroes: HEROES }, hero: (id) => HEROES.find((x) => x.id === id) || null });
 const CASES = [
-  ['rooms, 400 mana, the pen hovered', store(400), 'pen', { id: 'pen', x: 60 }],
+  ['rooms, 400 mana, the pen hovered, 3 gremlins and 2 heroes in hand', store(400, [10, 11, 5, 12, 6]), 'pen', { id: 'pen', x: 60 }],
   ['rooms, 120 mana: library and golem out of reach, the locked golem hovered', store(120), 'treasure', { id: 'golem', x: 320 }],
-  ['traps', store(400), 'spikes', { id: 'spikes', x: 60 }],
+  ['traps, a gremlin in hand', store(400, [10]), 'spikes', { id: 'spikes', x: 60 }],
   ['actions', store(400), 'upgrade', { id: 'upgrade', x: 150 }],
 ];
 render(html`${CASES.map(([title, st, tool, hover]) => html`

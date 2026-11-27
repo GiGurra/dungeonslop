@@ -8,6 +8,7 @@ import htm from 'htm';
 import { TOOLS } from './tools.js';
 import { TABS, openTab, cards, cardInfo, slots } from './buildcards.js';
 import { iconOps } from './icons.js';
+import { heldSummary } from './herotext.js';
 
 const html = htm.bind(h);
 
@@ -28,8 +29,10 @@ export function BuildMenu({ store, ui, hover = null }) { // hover: a card shown 
   const hovTool = hov && list.find((c) => c.id === hov.id)?.tool;
   const info = hovTool && cardInfo(hovTool, s);
   const pickTab = (id) => { ui.menuTab = id; ui.menuTabTool = ui.tool; setHov(null); ui.changed(); };
+  const held = heldSummary(store);
   return html`
     <div class="buildmenu">
+      <${HandSlot} held=${held} />
       ${info && html`
         <div class="cardtip panel" style=${{ left: `${hov.x}px` }}>
           <b>${info.title}</b>
@@ -59,6 +62,22 @@ export function BuildMenu({ store, ui, hover = null }) { // hover: a card shown 
               ${c.cost > 0 && html`<span class="cost">${c.cost}</span>`}
             </button>`))}
         ${Array.from({ length: slots(TOOLS) - list.length }, () => html`<div class="card empty"></div>`)}
+      </div>
+    </div>`;
+}
+
+// HandSlot: what the hand holds (snapshot.held), by the build menu's left side.
+function HandSlot({ held }) {
+  const MAX = 3;
+  return html`
+    <div class=${'handslot' + (held.count ? '' : ' empty')} title="the hand: right click drops, last picked first">
+      <div class="hicon"><${Icon} id="hand" />${held.count > 0 && html`<span class="count">${held.count}</span>`}</div>
+      <div class="held">
+        ${held.count === 0 && html`<span class="dim">empty hand</span>`}
+        ${held.gremlins > 0 && html`<div>${held.gremlins}× gremlin</div>`}
+        ${held.heroes.slice(0, MAX).map((n) => html`<div class="hero">${n}</div>`)}
+        ${held.heroes.length > MAX && html`<div class="dim">+${held.heroes.length - MAX} more</div>`}
+        ${held.count > 0 && html`<div class="next">next: ${held.next}</div>`}
       </div>
     </div>`;
 }
