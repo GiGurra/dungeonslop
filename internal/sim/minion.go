@@ -7,8 +7,8 @@ type Minion struct {
 	Target int // tile index it digs (-1: none)
 	State  MinionState
 
-	searched int // TilesVer+1 of its last fruitless search (0: never searched)
-	wait     int // ticks to wait before looking for work again (after it couldn't afford a dig)
+	searched int // WorkVer+1 of its last fruitless search (0: never searched); a cache, not saved
+	Wait     int // ticks to wait before looking for work again (after it couldn't afford a dig)
 
 	HP      int // slaps hurt; it heals slowly
 	HasteTo int // slapped: works faster until this tick
@@ -41,7 +41,7 @@ const MinionSpeed = 200
 
 func (w *World) claimed(i int, by *Minion) bool {
 	for _, m := range w.Minions {
-		if m != by && m.State != MinionIdle && m.Target == i {
+		if m != by && (m.State == MinionWalking || m.State == MinionDigging) && m.Target == i {
 			return true
 		}
 	}
@@ -65,12 +65,13 @@ func (w *World) stepMinion(m *Minion) {
 		t := &w.Tiles[m.Target]
 		if !t.Kind.Diggable() || !t.Mark {
 			m.State, m.Path = MinionIdle, nil // unmarked or dug by someone else
+			w.workChanged()
 		}
 	}
 	switch m.State {
 	case MinionIdle:
-		if m.wait > 0 {
-			m.wait--
+		if m.Wait > 0 {
+			m.Wait--
 			return
 		}
 		w.findDig(m)
@@ -85,7 +86,8 @@ func (w *World) stepMinion(m *Minion) {
 			if cost := DigCostAt(d); cost > w.Mana {
 				m.State, m.Path = MinionIdle, nil // can't afford it; wait for mana
 				m.searched = 0
-				m.wait = ManaWait
+				w.workChanged() // its claim is free again
+				m.Wait = ManaWait
 				return
 			} else {
 				w.Mana -= cost
@@ -102,7 +104,7 @@ func (w *World) stepMinion(m *Minion) {
 
 // findDig sends an idle minion to the nearest marked rock next to a tile it can reach.
 func (w *World) findDig(m *Minion) {
-	if m.searched == w.TilesVer+1 {
+	if m.searched == w.WorkVer+1 {
 		return // nothing changed since it last found no work
 	}
 	f := w.flood(m.tile())
@@ -128,7 +130,7 @@ func (w *World) findDig(m *Minion) {
 		}
 	}
 	if !skipped {
-		m.searched = w.TilesVer + 1
+		m.searched = w.WorkVer + 1
 	}
 }
 
@@ -138,7 +140,7 @@ func (w *World) closerIdle(m *Minion, x, y int) bool {
 	d := func(o *Minion) int { p := o.tile(); return abs(p.X-x) + abs(p.Y-y) }
 	mine := d(m)
 	for _, o := range w.Minions {
-		if o != m && o.State == MinionIdle && o.wait == 0 && d(o) < mine {
+		if o != m && o.State == MinionIdle && o.Wait == 0 && d(o) < mine {
 			return true
 		}
 	}

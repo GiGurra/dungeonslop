@@ -45,13 +45,17 @@ type Tile struct {
 	Dig   int  // dig work left (ticks) once a minion started on it; 0 = untouched
 	Gold  int  // treasure left (treasure rooms)
 	Art   int  // the artifact buried here: index into Artifacts + 1 (0: none)
+	Auto  bool // treasure: auto-restock on (treasure.go)
 }
 
-// Code packs the tile for the wire: kind + room*8 + level*64 + mark*1024.
+// Code packs the tile for the wire: kind + room*8 + level*64 + mark*1024 + auto*2048.
 func (t Tile) Code() int {
 	c := int(t.Kind) + int(t.Room)*8 + t.Level*64
 	if t.Mark {
 		c += 1024
+	}
+	if t.Auto {
+		c += 2048
 	}
 	return c
 }
@@ -85,14 +89,15 @@ type World struct {
 	Hand    Hand
 
 	TilesVer int   // bumps on every tile change (the server resends tiles on a change)
+	WorkVer  int   // bumps when the digs on offer change (tiles, or a gremlin letting one go)
 	Found    []int // artifacts dug up, in order (indices into Artifacts)
 
-	nextID     int
-	nextSpawn  int
-	queue      []Cmd
-	Events     []Event // what happened this tick (optional sugar for sounds and the log)
+	NextID     int
+	NextSpawn  int
+	Pending    []Cmd   // commands for the next tick
+	Events     []Event `json:"-"` // what happened this tick (optional sugar for sounds and the log)
 	Stats      Stats
-	nameCursor int
+	NameCursor int
 }
 
 // Stats are lifetime counters.
@@ -150,11 +155,11 @@ func New(cfg Config) *World {
 	}
 	mapRng := rng.New(cfg.Seed ^ 0x9e3779b9) // its own stream: map changes don't reshuffle the heroes
 	w.bury(&mapRng)
-	w.nextSpawn = FirstSpawnTick
+	w.NextSpawn = FirstSpawnTick
 	return w
 }
 
-func (w *World) newID() int { w.nextID++; return w.nextID }
+func (w *World) newID() int { w.NextID++; return w.NextID }
 
 func (w *World) idx(x, y int) int { return y*w.W + x }
 
@@ -172,7 +177,11 @@ func (w *World) TileAt(x, y int) Tile {
 
 func (w *World) walkable(x, y int) bool { return w.in(x, y) && w.at(x, y).Kind.Walkable() }
 
-func (w *World) changed() { w.TilesVer++ }
+func (w *World) changed() { w.TilesVer++; w.WorkVer++ }
+
+// workChanged: the work on offer changed without a tile changing (a gremlin let go of
+// a dig): idle gremlins look again.
+func (w *World) workChanged() { w.WorkVer++ }
 
 func center(i int) int { return i*Unit + Unit/2 }
 
@@ -196,8 +205,8 @@ type Event struct {
 // arrivals and the mana trickle.
 func (w *World) Step() {
 	w.Events = w.Events[:0]
-	q := w.queue
-	w.queue = nil
+	q := w.Pending
+	w.Pending = nil
 	for _, c := range q {
 		if err := w.apply(c); err != nil {
 			w.emit(Event{T: "error", Msg: err.Error()})
@@ -210,6 +219,7 @@ func (w *World) Step() {
 		w.stepHero(h)
 	}
 	w.spawn()
+	w.stepTreasure()
 	if w.Tick%ManaTrickle == 0 {
 		w.Mana++
 	}

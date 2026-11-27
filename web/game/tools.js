@@ -8,7 +8,8 @@
 // with any tool.
 
 export const TOOLS = [
-  { id: 'hand', label: 'Hand', key: '1', drag: true, hint: 'left: pick up / mark rock to dig · right: drop / slap' },
+  { id: 'hand', label: 'Hand', key: '1', drag: true, hint: 'left: pick up / mark rock to dig / open a treasure room · right: drop / slap' },
+  { id: 'restock', label: 'Restock', key: '2', drag: true, hint: 'refill treasure to the brim' },
   { id: 'pen', label: 'Monster Pen', key: '3', drag: true, cost: 100, hint: 'a long fight' },
   { id: 'spikes', label: 'Spikes', key: '4', drag: true, cost: 50, hint: 'quick and sharp' },
   { id: 'treasure', label: 'Treasure', key: '5', drag: true, cost: 80, hint: 'gold lures heroes' },
@@ -34,6 +35,7 @@ export function commandFor(tool, a, b, store, unit = 0) {
       if (unit && same(a, b)) return { t: 'pickup', id: unit };
       return { t: 'mark', ...rect(a, b) };
     case 'sell':
+    case 'restock':
       return { t: tool, ...rect(a, b) };
     case 'pen':
     case 'spikes':
@@ -54,6 +56,33 @@ export function rightCommand(b, store, unit = 0) {
   if (unit) return { t: 'slap', id: unit };
   return null;
 }
+
+// restockPlan previews a restock drag: every treasure tile below its cap and the
+// coins that fill it, at the sim's price (snapshot.treasure). Same shape as buildPlan.
+export function restockPlan(store, a, b) {
+  const s = store.cur;
+  const rules = s?.treasure;
+  if (!s || !rules) return null;
+  const gold = new Map((s.gold || []).map(([i, g]) => [i, g]));
+  const tiles = [];
+  let coins = 0;
+  for (let y = Math.max(0, Math.min(a.y, b.y)); y <= Math.min(s.h - 1, Math.max(a.y, b.y)); y++) {
+    for (let x = Math.max(0, Math.min(a.x, b.x)); x <= Math.min(s.w - 1, Math.max(a.x, b.x)); x++) {
+      const t = store.tile(x, y);
+      const cap = t?.room === 'treasure' ? rules.perLevel * t.level : 0;
+      const missing = cap ? Math.max(0, cap - (gold.get(y * s.w + x) || 0)) : 0;
+      coins += missing;
+      tiles.push({ x, y, ok: missing > 0 });
+    }
+  }
+  const count = tiles.filter((t) => t.ok).length;
+  const cost = coins * rules.coinCost;
+  return { tiles, count, coins, cost, mana: s.mana, afford: count > 0 && cost <= s.mana, need: Math.max(0, cost - s.mana) };
+}
+
+// treasureAt: the tile at t when it is a treasure room (a Hand click there opens the
+// room's panel: auto-restock), else null.
+export const treasureAt = (store, t) => (t && store.tile(t.x, t.y)?.room === 'treasure' ? t : null);
 
 // buildPlan previews a room drag from a to b: which tiles take the room (dug floor
 // without a room: the sim's rule, cmd.go "build") and what it costs at the sim's own

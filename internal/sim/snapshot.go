@@ -21,8 +21,9 @@ type Snapshot struct {
 	Tier     int           `json:"tier"`     // the level of heroes the dungeon draws
 	MaxLevel int           `json:"maxLevel"` // how high rooms can be upgraded now
 	HeroCap  int           `json:"heroCap"`
-	Found    []ArtifactDef `json:"found"`  // artifacts dug up, in order
-	Locked   []string      `json:"locked"` // room types not unlocked yet
+	Found    []ArtifactDef `json:"found"`    // artifacts dug up, in order
+	Locked   []string      `json:"locked"`   // room types not unlocked yet
+	Treasure TreasureRules `json:"treasure"` // restock prices and caps (the build menu, the drag preview)
 	Heart    P             `json:"heart"`
 	Portal   P             `json:"portal"`
 	Stats    Stats         `json:"stats"`
@@ -49,6 +50,13 @@ type HeroSnap struct {
 	DiedAt int    `json:"diedAt,omitempty"`
 }
 
+// TreasureRules are the treasure rules on the wire.
+type TreasureRules struct {
+	PerLevel int `json:"perLevel"` // a tile holds PerLevel * its level coins
+	CoinCost int `json:"coinCost"`
+	Every    int `json:"autoEvery"` // ticks between auto-restock coins
+}
+
 // RoomSnap is a room type on the wire.
 type RoomSnap struct {
 	RoomDef
@@ -72,7 +80,7 @@ func (w *World) Snapshot() Snapshot {
 	s := Snapshot{
 		Tick: w.Tick, W: w.W, H: w.H, Mana: w.Mana, Rep: w.Reputation, TilesVer: w.TilesVer,
 		Tiles: make([]int, len(w.Tiles)), Gold: [][2]int{}, Digs: [][2]int{},
-		Heroes: []HeroSnap{}, Minions: []MinionSnap{}, Hand: w.Hand.Top(), Held: append([]int{}, w.Hand.IDs...), Tier: w.Tier(), MaxLevel: w.RoomMaxLevel(), HeroCap: w.HeroCap(),
+		Heroes: []HeroSnap{}, Minions: []MinionSnap{}, Treasure: TreasureRules{TreasurePerLevel, CoinCost, AutoRestockTicks}, Hand: w.Hand.Top(), Held: append([]int{}, w.Hand.IDs...), Tier: w.Tier(), MaxLevel: w.RoomMaxLevel(), HeroCap: w.HeroCap(),
 		Found: []ArtifactDef{}, Locked: []string{}, Rooms: []RoomSnap{},
 		Heart: w.HeartAt, Portal: w.PortalAt, Stats: w.Stats,
 		Events: append([]Event{}, w.Events...),

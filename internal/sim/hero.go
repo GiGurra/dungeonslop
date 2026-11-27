@@ -28,7 +28,7 @@ type Hero struct {
 	VisitXP  int   // XP earned this visit
 	VisitGP  int   // gold taken this visit
 	Explored bool  // looked around this visit (wandered to the far end)
-	wander   bool  // leaving via the far end
+	Wander   bool  // leaving via the far end
 	ReturnAt int   // tick it comes back from town
 	HasteTo  int   // slapped: hurries until this tick
 	DiedAt   int   // tick it died (the resurrection window runs from here)
@@ -110,18 +110,18 @@ func (w *World) spawn() {
 			w.enter(h)
 		}
 	}
-	if w.Tick < w.nextSpawn {
+	if w.Tick < w.NextSpawn {
 		return
 	}
-	w.nextSpawn = w.Tick + SpawnInterval(w.Reputation)
+	w.NextSpawn = w.Tick + SpawnInterval(w.Reputation)
 	if w.Reputation < 100 || w.heroesAlive() >= w.HeroCap() {
 		return
 	}
-	name := heroNames[w.nameCursor%len(heroNames)]
-	if k := w.nameCursor / len(heroNames); k > 0 {
+	name := heroNames[w.NameCursor%len(heroNames)]
+	if k := w.NameCursor / len(heroNames); k > 0 {
 		name = fmt.Sprintf("%s %d", name, k+1)
 	}
-	w.nameCursor++
+	w.NameCursor++
 	tier := w.Tier()
 	h := &Hero{
 		ID: w.newID(), Name: name, Level: w.Rng.Range(max(1, tier-2), tier),
@@ -180,7 +180,7 @@ func (w *World) choose(h *Hero) {
 		}
 		score := f.dist[i] * 10
 		if t.Room == Treasure {
-			score -= h.Greed * 15
+			score -= h.Greed * (10 + 5*min(t.Gold, 10)) // a bigger heap pulls harder
 		}
 		if best < 0 || score < bestScore {
 			best, bestScore = i, score
@@ -194,7 +194,7 @@ func (w *World) choose(h *Hero) {
 			h.Target = -1
 			h.goVia(f.pathTo(far))
 			h.State = Leaving // walks there, then on to the portal
-			h.wander = true
+			h.Wander = true
 			return
 		}
 	}
@@ -207,7 +207,7 @@ func (w *World) choose(h *Hero) {
 }
 
 func (w *World) leave(h *Hero) {
-	h.State, h.Target, h.wander = Leaving, -1, false
+	h.State, h.Target, h.Wander = Leaving, -1, false
 	f := w.flood(h.tile())
 	h.goVia(f.pathTo(w.idx(w.PortalAt.X, w.PortalAt.Y)))
 }
@@ -241,8 +241,8 @@ func (w *World) stepHero(h *Hero) {
 		}
 	case Leaving:
 		if h.walk(w.heroSpeed(h)) {
-			if h.wander {
-				h.wander = false
+			if h.Wander {
+				h.Wander = false
 				w.leave(h)
 				return
 			}
@@ -296,12 +296,16 @@ func (w *World) stepAttempt(h *Hero) {
 	x, y := h.Target%w.W, h.Target/w.W
 	if t.Room == Treasure {
 		if t.Gold > 0 {
-			t.Gold--
-			h.Gold++
-			h.VisitGP++
+			n := min(t.Gold, t.Level) // a richer treasure, a bigger haul
+			t.Gold -= n
+			h.Gold += n
+			h.VisitGP += n
 			h.mood(1)
+			if n >= 3 {
+				h.mood(1) // delighted
+			}
 			w.changed()
-			w.emit(Event{T: "loot", Hero: h.ID, X: x, Y: y})
+			w.emit(Event{T: "loot", Hero: h.ID, X: x, Y: y, N: n})
 		}
 	} else {
 		xp := AttemptXP(t.Room, t.Level, h.Level)

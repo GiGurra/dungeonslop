@@ -190,6 +190,8 @@ func query(v any, path string) (any, error) {
 			return t.Mark, nil
 		case "gold":
 			return float64(t.Gold), nil
+		case "auto":
+			return t.Auto, nil
 		}
 		return nil, fmt.Errorf("no tile field %q", parts[3])
 	}

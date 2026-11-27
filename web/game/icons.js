@@ -41,6 +41,15 @@ function treasure() {
   return ops;
 }
 
+// Restock: a small heap with a coin dropping in, a green plus.
+function restock() {
+  const ops = [ellipse(14, 27, 11, 3, GOLD_DK)];
+  for (const [x, y] of [[8, 23], [14, 24], [20, 23], [11, 19], [17, 19.5]]) ops.push(ellipse(x, y + 1, 4, 2.2, GOLD_DK), ellipse(x, y, 4, 2.2, GOLD));
+  ops.push(ellipse(14, 9, 3.2, 3.6, GOLD), ellipse(13.2, 8.2, 1.2, 1.4, GOLD_HI), line(14, 13.5, 14, 16, GOLD_HI, 1.2));
+  ops.push(rect(24, 4, 3, 10, '#5ad06a', { rx: 1 }), rect(20.5, 7.5, 10, 3, '#5ad06a', { rx: 1 }));
+  return ops;
+}
+
 // A library: a stack of books, one open on top.
 function library() {
   const books = [[4, 22, 24, '#6a2a3a'], [6, 17, 21, '#2a4a6a'], [3, 12, 23, '#3a5a2a']];
@@ -103,7 +112,7 @@ function unknown() {
   ];
 }
 
-const ICONS = { pen, spikes, treasure, library, golem, upgrade, sell, hand, unknown };
+const ICONS = { pen, spikes, treasure, restock, library, golem, upgrade, sell, hand, unknown };
 
 // iconOps: the drawing ops for a tool's icon (an unknown id gets the locked rune).
 export function iconOps(id) {

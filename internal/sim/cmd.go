@@ -17,14 +17,15 @@ type Cmd struct {
 	X    int    `json:"x,omitempty"`
 	Y    int    `json:"y,omitempty"`
 	ID   int    `json:"id,omitempty"`
+	On   bool   `json:"on,omitempty"`
 	Room string `json:"room,omitempty"`
 }
 
 // Commands lists every command: the registry test wants a case for each.
-var Commands = []string{"dig", "undig", "mark", "build", "sell", "upgrade", "pickup", "drop", "slap", "resurrect"}
+var Commands = []string{"dig", "undig", "mark", "build", "sell", "upgrade", "pickup", "drop", "slap", "resurrect", "restock", "autorestock"}
 
 // Queue adds a command for the next tick.
-func (w *World) Queue(c Cmd) { w.queue = append(w.queue, c) }
+func (w *World) Queue(c Cmd) { w.Pending = append(w.Pending, c) }
 
 func (w *World) apply(c Cmd) error {
 	switch c.T {
@@ -40,6 +41,10 @@ func (w *World) apply(c Cmd) error {
 			w.changed()
 		}
 		return nil
+	case "restock":
+		return w.restock(c)
+	case "autorestock":
+		return w.autoRestock(c)
 	case "mark":
 		w.mark(c)
 		return nil
@@ -94,20 +99,14 @@ func (w *World) apply(c Cmd) error {
 		t := w.at(c.X, c.Y)
 		def := Rooms[t.Room]
 		cost := def.Cost * t.Level
-		if t.Room == Treasure {
-			cost = def.Cost
-		} else if t.Level >= w.RoomMaxLevel() {
+		if t.Level >= w.RoomMaxLevel() {
 			return fmt.Errorf("level %d is the most this dungeon can hold: dig deeper", t.Level)
 		}
 		if cost > w.Mana {
 			return fmt.Errorf("not enough mana: %d needed", cost)
 		}
 		w.Mana -= cost
-		if t.Room == Treasure {
-			t.Gold += def.Gold
-		} else {
-			t.Level++
-		}
+		t.Level++ // (treasure: room for more gold; restock fills it)
 		w.changed()
 		return nil
 	case "pickup":

@@ -72,6 +72,9 @@ func (w *World) pickup(id int) error {
 		if m.State == MinionCarried {
 			return fmt.Errorf("already in the hand")
 		}
+		if m.State == MinionWalking || m.State == MinionDigging {
+			w.workChanged() // its claim is free again
+		}
 		m.State, m.Path = MinionCarried, nil
 		w.Hand.IDs = append(w.Hand.IDs, id)
 		w.emit(Event{T: "pickup", N: id})
@@ -107,7 +110,7 @@ func (w *World) drop(x, y int) error {
 	}
 	h := w.hero(top)
 	h.X, h.Y = center(x), center(y)
-	h.State, h.Target, h.wander = Seeking, -1, false
+	h.State, h.Target, h.Wander = Seeking, -1, false
 	h.mood(-1) // "Put me down!"
 	w.emit(Event{T: "drop", Hero: h.ID, N: h.ID, X: x, Y: y})
 	if i := w.idx(x, y); w.Tiles[i].Room.isChallenge() && !w.occupied(i, h) {
@@ -127,6 +130,9 @@ func (w *World) slap(id int) error {
 		if m.HP <= SlapMinionHP {
 			// One slap too many: it sulks.
 			m.HP = 1
+			if m.State == MinionWalking || m.State == MinionDigging {
+				w.workChanged()
+			}
 			m.State, m.Path, m.HasteTo = MinionSulking, nil, 0
 			m.SulkTo = w.Tick + SulkTicks
 			w.emit(Event{T: "sulk", N: id})

@@ -2,14 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, TICK_MS } from './state.js';
 import { decode } from './tiles.js';
-import { commandFor, rightCommand, buildPlan, locked } from './tools.js';
+import { commandFor, rightCommand, buildPlan, restockPlan, locked } from './tools.js';
 
 const snap = (tick, x, extra = {}) => ({
   tick, w: 2, h: 1, hand: 0, heroes: [{ id: 5, x, y: 500 }], minions: [], events: [], ...extra,
 });
 
 test('decode', () => {
-  assert.deepEqual(decode(2 + 1 * 8 + 3 * 64), { kind: 'floor', room: 'pen', level: 3, mark: false });
+  assert.deepEqual(decode(2 + 1 * 8 + 3 * 64), { kind: 'floor', room: 'pen', level: 3, mark: false, auto: false });
+  assert.equal(decode(2 + 3 * 8 + 64 + 2048).auto, true);
   assert.equal(decode(1 + 1024).mark, true);
 });
 
@@ -86,4 +87,18 @@ test('buildPlan prices a drag like the sim', () => {
   assert.equal(q.afford, false);
   assert.equal(q.need, 60);
   assert.equal(buildPlan(s, { x: 2, y: 0 }, { x: 2, y: 0 }, 'pen').afford, false, 'nothing to build on');
+});
+
+test('restockPlan fills treasure to its level cap at the sim price', () => {
+  const s = new Store();
+  // 3x1: treasure L1 (2 gold), treasure L2 (12 gold: full), floor.
+  const tr = (l) => 2 + 3 * 8 + l * 64;
+  s.apply({ ...snap(1, 500), w: 3, h: 1, mana: 100, tiles: [tr(1), tr(2), 2], gold: [[0, 2], [1, 12]],
+    treasure: { perLevel: 6, coinCost: 27, autoEvery: 50 } }, 0);
+  const p = restockPlan(s, { x: 0, y: 0 }, { x: 2, y: 0 });
+  assert.deepEqual(p.tiles.map((t) => t.ok), [true, false, false]);
+  assert.equal(p.coins, 4);
+  assert.equal(p.cost, 108);
+  assert.equal(p.afford, false);
+  assert.equal(p.need, 8);
 });

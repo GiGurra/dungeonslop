@@ -1,0 +1,16 @@
+{"name": "autorestock", "seed": 1,
+ "steps": [
+  {"at": 0, "cmd": {"t": "build", "x0": 18, "y0": 14, "x1": 18, "y1": 15, "room": "treasure"}},
+  {"at": 0, "cmd": {"t": "build", "x0": 22, "y0": 14, "x1": 22, "y1": 14, "room": "treasure"}},
+  {"at": 1, "cmd": {"t": "autorestock", "x": 18, "y": 15, "on": true}},
+  {"at": 52, "cmd": {"t": "autorestock", "x": 18, "y": 14}}],
+ "expect": [
+  {"at": 2, "path": "tile.18.14.auto", "eq": true},
+  {"at": 2, "path": "tile.18.15.auto", "eq": true},
+  {"at": 2, "path": "tile.22.14.auto", "eq": false},
+  {"at": 51, "path": "tile.18.14.gold", "eq": 4},
+  {"at": 51, "path": "tile.18.15.gold", "eq": 4},
+  {"at": 51, "path": "tile.22.14.gold", "eq": 3},
+  {"at": 53, "path": "tile.18.14.auto", "eq": false},
+  {"at": 53, "path": "tile.18.15.auto", "eq": false}
+ ]}

@@ -1,13 +1,76 @@
-{"name": "upgrade", "seed": 1,
+{
+ "name": "upgrade",
+ "seed": 1,
  "steps": [
-  {"at": 0, "cmd": {"t": "build", "x0": 18, "y0": 14, "x1": 18, "y1": 14, "room": "pen"}},
-  {"at": 0, "cmd": {"t": "build", "x0": 22, "y0": 14, "x1": 22, "y1": 14, "room": "treasure"}},
-  {"at": 1, "cmd": {"t": "upgrade", "x": 18, "y": 14}},
-  {"at": 1, "cmd": {"t": "upgrade", "x": 22, "y": 14}}],
+  {
+   "at": 0,
+   "cmd": {
+    "t": "build",
+    "x0": 18,
+    "y0": 14,
+    "x1": 18,
+    "y1": 14,
+    "room": "pen"
+   }
+  },
+  {
+   "at": 0,
+   "cmd": {
+    "t": "build",
+    "x0": 22,
+    "y0": 14,
+    "x1": 22,
+    "y1": 14,
+    "room": "treasure"
+   }
+  },
+  {
+   "at": 1,
+   "cmd": {
+    "t": "upgrade",
+    "x": 18,
+    "y": 14
+   }
+  },
+  {
+   "at": 1,
+   "cmd": {
+    "t": "upgrade",
+    "x": 22,
+    "y": 14
+   }
+  }
+ ],
  "expect": [
-  {"at": 1, "path": "mana", "eq": 321},
-  {"at": 1, "path": "tile.22.14.gold", "eq": 3},
-  {"at": 2, "path": "tile.18.14.level", "eq": 2},
-  {"at": 2, "path": "tile.22.14.gold", "eq": 6},
-  {"at": 2, "path": "mana", "eq": 141}
- ]}
+  {
+   "at": 1,
+   "path": "mana",
+   "eq": 321
+  },
+  {
+   "at": 1,
+   "path": "tile.22.14.gold",
+   "eq": 3
+  },
+  {
+   "at": 2,
+   "path": "tile.18.14.level",
+   "eq": 2
+  },
+  {
+   "at": 2,
+   "path": "tile.22.14.gold",
+   "eq": 3
+  },
+  {
+   "at": 2,
+   "path": "mana",
+   "eq": 141
+  },
+  {
+   "at": 2,
+   "path": "tile.22.14.level",
+   "eq": 2
+  }
+ ]
+}
