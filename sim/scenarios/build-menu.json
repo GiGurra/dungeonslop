@@ -24,6 +24,8 @@
   {"key": "b"},
   {"expect": {"path": "ui.menu", "eq": "actions"}},
   {"key": "2"},
+  {"expect": {"path": "ui.tool", "eq": "restock"}},
+  {"key": "3"},
   {"expect": {"path": "ui.tool", "eq": "upgrade"}},
   {"snapshot": "actions"},
   {"key": "b"},

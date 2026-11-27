@@ -4,7 +4,7 @@
   {"drag": [[20, 13], [20, 13]]},
   {"ticks": 1},
   {"click": "[data-action='tab:actions']"},
-  {"key": "2"},
+  {"key": "3"},
   {"clickTile": [20, 13]},
   {"ticks": 1},
   {"clickTile": [20, 13]},
