@@ -27,7 +27,7 @@ named `ci`. The `sim` job uploads `out/snapshots` as the `sim-snapshots` artifac
 `web/game/actions.js` lists every way a player acts: each tool used on the map
 (`use:<tool>`), its toolbar button (`toolbar:<tool>`) and key (`key:<k>`), the speed
 buttons (`speed:<n>`) and Space, B and the positional number keys of the build menu, the help button (`button:help`), the build menu's tabs (`tab:<id>`), the camera keys, mouse pan and zoom, mute (button and
-`M`), the volume slider, the resurrect button and the relic card. The HUD tags each
+`M`), the volume slider, the treasure room panel (`hand:room`, `button:autorestock`, `button:room-close`), the resurrect button and the relic card. The HUD tags each
 control with `data-action="<id>"`; the test API records what **real** (trusted) input
 reaches, so a `call` covers nothing. A full `go run ./cmd/sim` (no names) fails unless
 every action was performed by a passing scenario, or is exempt with a reason in

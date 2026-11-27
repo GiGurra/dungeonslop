@@ -1,6 +1,6 @@
 // Glue: the socket, the camera, the mouse and keys, the frame loop.
 import { Store } from './state.js';
-import { TOOLS, commandFor, rightCommand } from './tools.js';
+import { TOOLS, commandFor, rightCommand, treasureAt } from './tools.js';
 import { menuKey } from './buildcards.js';
 import { Render2D } from './render2d.js';
 import { Render3D } from './render3d.js';
@@ -169,6 +169,10 @@ window.addEventListener('mouseup', (ev) => {
     panning = false;
   }
   if (ui.drag && ev.button === 0) {
+    const { a, b, unit } = ui.drag;
+    // The Hand clicking a treasure tile (no drag, no unit) opens its room's panel.
+    const room = ui.tool === 'hand' && !unit && a.x === b.x && a.y === b.y && treasureAt(store, a);
+    if (room) { ui.roomAt = room; act(ev, 'hand:room'); ui.drag = null; ui.changed(); return; }
     const cmd = fire(ui.drag.a, ui.drag.b, ui.drag.unit);
     if (cmd?.t === 'pickup') act(ev, 'hand:pickup');
     if (cmd?.t === 'mark') act(ev, 'hand:mark');
@@ -189,7 +193,7 @@ window.addEventListener('keydown', (ev) => {
   }
   if (ev.key === ' ') { ev.preventDefault(); ui.setSpeed(store.cur?.speed ? 0 : 1); } // not also a click on a focused HUD button
   if (ev.key === 'Home') { ev.preventDefault(); view.reset(store); }
-  if (ev.key === 'Escape') ui.setTool('hand');
+  if (ev.key === 'Escape') { ui.roomAt = null; ui.setTool('hand'); }
   keys.add(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
 });
 window.addEventListener('keyup', (ev) => keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key));

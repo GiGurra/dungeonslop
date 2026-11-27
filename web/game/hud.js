@@ -7,6 +7,7 @@ import { heroStatus, describe } from './herotext.js';
 export { describe };
 import { BuildMenu } from './buildmenu.js';
 import { helpRows } from './help.js';
+import { treasureInfo } from './roominfo.js';
 import { SPEEDS } from './actions.js';
 
 const html = htm.bind(h);
@@ -37,6 +38,7 @@ function Hud({ store, ui }) {
       </span>
       <button class=${'helpbtn' + (ui.help ? ' on' : '')} title="controls" data-action="button:help" onClick=${toggleHelp}>?</button>
     </div>
+    <${RoomPanel} store=${store} ui=${ui} />
     ${ui.help && html`
       <div class="help panel">
         <b>How to keep a dungeon</b>
@@ -66,6 +68,30 @@ function Hud({ store, ui }) {
       </div>`}
     ${lines.length > 0 && html`<div class="log panel">${lines.map((l) => html`<div class=${l.t}>${l.text}</div>`)}</div>`}
     <${BuildMenu} store=${store} ui=${ui} />`;
+}
+
+// RoomPanel: a treasure room's panel (a Hand click on its tile opens it: ui.roomAt):
+// its level, gold against its cap, and the auto-restock switch.
+function RoomPanel({ store, ui }) {
+  const i = treasureInfo(store, ui.roomAt);
+  if (!i) return null;
+  const close = () => { ui.roomAt = null; ui.changed(); };
+  const toggle = () => ui.send({ t: 'cmd', cmd: { t: 'autorestock', x: ui.roomAt.x, y: ui.roomAt.y, on: !i.auto } });
+  return html`
+    <div class="roompanel panel">
+      <button class="x" title="close" data-action="button:room-close" onClick=${close}>×</button>
+      <b>Treasure room</b>
+      <table>
+        <tr><th>tiles</th><td>${i.tiles}</td></tr>
+        <tr><th>level</th><td>${i.level} <span class="dim">(max ${i.maxLevel})</span></td></tr>
+        <tr><th>gold</th><td>${i.gold} / ${i.cap}${i.tiles > 1 ? html` <span class="dim">(this tile ${i.tileGold} / ${i.tileCap})</span>` : ''}</td></tr>
+        <tr><th>fill up</th><td>${i.fillCost ? `◆ ${i.fillCost}` : 'full'}</td></tr>
+      </table>
+      <button class=${'switch' + (i.auto ? ' on' : '')} data-action="button:autorestock" onClick=${toggle}>
+        <span class="knob"></span> Auto-restock ${i.auto ? 'on' : 'off'}
+      </button>
+      <div class="dim">${i.auto ? 'Tops up' : 'When on: tops up'} one coin per tile every ${i.every} s, ◆ ${i.coinCost} a coin, while the mana lasts.</div>
+    </div>`;
 }
 
 export function mountHud(el, store, ui) {

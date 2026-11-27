@@ -142,3 +142,20 @@ body[data-away]::after {
 .buildmenu.closed .handslot .hicon { width: 30px; height: 30px; }
 .buildmenu.closed .handslot .icon { width: 22px; height: 22px; }
 .buildmenu.closed .handslot .next, .buildmenu.closed .handslot .hero + .hero { display: none; }
+
+/* A treasure room's panel (hud.js RoomPanel). */
+.roompanel { position: absolute; top: 60px; left: 10px; width: 280px; font-size: 12px; border-color: #a87a32; box-shadow: 0 4px 16px rgba(0,0,0,0.6); }
+.roompanel > b { color: #ffd890; font-size: 14px; display: block; margin-bottom: 4px; }
+.roompanel table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+.roompanel th { text-align: left; font-weight: normal; color: var(--dim); padding: 1px 10px 1px 0; white-space: nowrap; width: 1%; }
+.roompanel .dim { color: var(--dim); }
+.roompanel > .dim { font-size: 11px; margin-top: 6px; }
+.roompanel .x { position: absolute; top: 4px; right: 6px; font: inherit; font-size: 16px; line-height: 1; color: var(--dim); background: none; border: none; cursor: pointer; }
+.roompanel .x:hover { color: var(--ink); }
+.roompanel .switch { display: flex; align-items: center; gap: 8px; font: inherit; color: var(--ink); cursor: pointer;
+  background: #2a1c16; border: 1px solid #5a4030; border-radius: 14px; padding: 3px 12px 3px 4px; }
+.roompanel .switch .knob { width: 30px; height: 16px; border-radius: 8px; background: #4a3a30; position: relative; box-shadow: inset 0 1px 3px rgba(0,0,0,0.6); }
+.roompanel .switch .knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #a08c70; transition: left 0.15s; }
+.roompanel .switch.on { border-color: #b08a40; color: #ffe39a; }
+.roompanel .switch.on .knob { background: #7a5a18; }
+.roompanel .switch.on .knob::after { left: 16px; background: #ffd84a; box-shadow: 0 0 6px rgba(255,210,80,0.8); }
