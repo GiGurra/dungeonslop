@@ -48,7 +48,8 @@ import (
 //	  {"drag": [[20, 16], [22, 16]], "button": "right"}   ... with another button (pan)
 //	  {"wheel": [20, 16, -120]},             a real wheel event over a tile (deltaY < 0: zoom in)
 //	  {"clickTile": [21, 16]},               a real click on a tile's center
-//	  {"clickHero": 5},                      move onto hero 5 where it is drawn, then click
+//	  {"clickHero": 5},                      move onto unit 5 (a hero or a gremlin) where it is drawn, then click
+//	  {"clickHero": 1, "button": "right"}    ... clickTile and clickHero take a button too
 //	  {"call": "send", "args": [{...}]},     any window.__ds method (web/game/testapi.js); a call is
 //	                                         not player input, so it covers no registry action
 //	  {"expect": {"path": "mana", "eq": 400}},   assert on __ds.state() (query.go)
@@ -77,7 +78,7 @@ type Step struct {
 	At        []float64   `json:"at,omitempty"`   // with click: where in its box, [fx, fy] (default the center)
 	ClickAt   []float64   `json:"clickAt,omitempty"`
 	Drag      [][]float64 `json:"drag,omitempty"`
-	Button    string      `json:"button,omitempty"` // with drag: left (default), right, middle
+	Button    string      `json:"button,omitempty"` // with drag, clickTile, clickHero: left (default), right, middle
 	Wheel     []float64   `json:"wheel,omitempty"`
 	ClickTile []float64   `json:"clickTile,omitempty"`
 	ClickHero int         `json:"clickHero,omitempty"`
@@ -129,8 +130,8 @@ func (sc Scenario) validate() error {
 			return fmt.Errorf("step %d: max goes with until", i+1)
 		case s.Hold != 0 && s.Key == "":
 			return fmt.Errorf("step %d: hold goes with key", i+1)
-		case s.Button != "" && s.Drag == nil:
-			return fmt.Errorf("step %d: button goes with drag", i+1)
+		case s.Button != "" && s.Drag == nil && s.ClickTile == nil && s.ClickHero == 0:
+			return fmt.Errorf("step %d: button goes with drag, clickTile or clickHero", i+1)
 		case s.Button != "" && s.Button != "left" && s.Button != "right" && s.Button != "middle":
 			return fmt.Errorf("step %d: button %q: want left, right or middle", i+1, s.Button)
 		case s.Wheel != nil && len(s.Wheel) != 3:
@@ -423,7 +424,7 @@ func (r *run) step(s Step) error {
 		if err != nil {
 			return err
 		}
-		return r.clickView(at[0], at[1])
+		return r.clickView(at[0], at[1], s.Button)
 	case s.Drag != nil:
 		a, err := r.screen(s.Drag[0])
 		if err != nil {
@@ -458,9 +459,9 @@ func (r *run) step(s Step) error {
 			return err
 		}
 		if at == nil {
-			return fmt.Errorf("clickHero: hero %d is not where a click can pick it", s.ClickHero)
+			return fmt.Errorf("clickHero: unit %d is not where a click can pick it", s.ClickHero)
 		}
-		return r.clickView(at.X, at.Y)
+		return r.clickView(at.X, at.Y, s.Button)
 	case s.Call != "":
 		js, err := callExpr(s.Call, s.Args)
 		if err != nil {
@@ -528,7 +529,7 @@ func callExpr(name string, args []any) (string, error) {
 
 // clickView clicks the game view at (x, y): it fails if a HUD element is on top
 // there (a player could not click through it either).
-func (r *run) clickView(x, y float64) error {
+func (r *run) clickView(x, y float64, button string) error {
 	var under string
 	js := fmt.Sprintf("(() => { const e = document.elementFromPoint(%v, %v); return e && e.id === 'view' ? '' : (e ? e.outerHTML.slice(0, 60) : 'nothing'); })()", x, y)
 	if err := r.p.eval(js, &under); err != nil {
@@ -536,6 +537,15 @@ func (r *run) clickView(x, y float64) error {
 	}
 	if under != "" {
 		return fmt.Errorf("the view at %.0f,%.0f is covered by %s", x, y, under)
+	}
+	if button != "" && button != "left" {
+		if err := r.p.mouse("mouseMoved", x, y, false); err != nil {
+			return err
+		}
+		if err := r.p.mouseButton("mousePressed", x, y, true, button); err != nil {
+			return err
+		}
+		return r.p.mouseButton("mouseReleased", x, y, false, button)
 	}
 	return r.click(x, y)
 }

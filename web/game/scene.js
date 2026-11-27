@@ -198,6 +198,33 @@ export function facing(prev, cur, last = 0) {
   return Math.abs(dx) + Math.abs(dz) < 1e-6 ? last : Math.atan2(dx, dz);
 }
 
+// turnToward eases an angle toward a target by fraction k (0..1) the short way round.
+export function turnToward(cur, target, k) {
+  let d = (target - cur) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return cur + d * k;
+}
+
+// workYaw is the yaw from a unit at p (tiles) to the centre of the tile it works on
+// (face, from the sim; x < 0: none), or null.
+export function workYaw(p, face) {
+  if (!face || face.x < 0) return null;
+  return Math.atan2(face.x + 0.5 - p.x, face.y + 0.5 - p.y);
+}
+
+// handPose: the hand's lift, tilt and swing for its state: 'idle', 'ready' (hovering
+// a unit it could slap: a wiggling wind-up) or a slap in progress (since: ms ago).
+export function handPose(state, t, since = Infinity) {
+  if (since < SLAP_MS) {
+    const k = since / SLAP_MS; // 0..1: a fast swing down and through
+    return { lift: 0.5 * (1 - k), tilt: -1.2 + 2.4 * Math.min(1, k * 1.6), wiggle: 0 };
+  }
+  if (state === 'ready') return { lift: 0.5, tilt: -1.0 + 0.12 * Math.sin(t * 18), wiggle: 0.15 * Math.sin(t * 9) };
+  return { lift: 0, tilt: 0, wiggle: 0 };
+}
+export const SLAP_MS = 260;
+
 // pick returns the vary choice for a figure: the model's list, seeded by id.
 const pickVar = (model, name, id) => { const l = model.vary[name]; return l[Math.floor(hash(id, 7, name.length) * l.length)]; };
 
@@ -234,11 +261,15 @@ export function bar(b, p, frac, camYaw) {
 }
 
 // dynamic: everything that moves this frame: {boxes, lights}.
-//   view: {yaw (camera), cursor: [x, y, z] world point under the mouse | null, hover: hero id}
-//   facings: a Map id -> yaw the caller keeps between frames.
+//   view: {yaw (camera), cursor: [x, y, z] world point under the mouse | null,
+//          hover: unit id (hero or gremlin), slapAt: ms of the last slap}
+//   facings: a Map id -> yaw the caller keeps between frames (and '_now').
 export function dynamic(store, now, view, facings = new Map()) {
   const s = store.cur, b = new Boxes(), lights = [];
   const t = now / 1000;
+  const dt = Math.min(0.1, Math.max(0, (now - (facings.get('_now') ?? now)) / 1000));
+  facings.set('_now', now);
+  const ease = 1 - Math.exp(-dt * 10); // turns settle in a few tenths of a second
   // The Dungeon Heart: a beating box heart over a plinth, and its red light.
   const hx = s.heart.x + 0.5, hz = s.heart.y + 0.5;
   const beat = 1.35 * (1 + 0.12 * Math.max(0, Math.sin(t * 3)) ** 8);
@@ -262,12 +293,19 @@ export function dynamic(store, now, view, facings = new Map()) {
 
   const prevOf = (list, id) => store.prev?.[list].find((e) => e.id === id);
   for (const m of s.minions) {
+    if (m.state === 'carried') continue;
     const p = store.pos('minions', m.id, now);
-    const yaw = facing(prevOf('minions', m.id), m, facings.get('m' + m.id) ?? 0);
+    const last = facings.get('m' + m.id) ?? 0;
+    // Digging: face the rock it digs (from the sim); else face the way it moves. Eased.
+    const want = (m.state === 'digging' ? workYaw(p, m.face) : null) ?? facing(prevOf('minions', m.id), m, last);
+    const yaw = turnToward(last, want, ease);
     facings.set('m' + m.id, yaw);
     const moving = m.state === 'walking';
     figure(b, GREMLIN, m.id, [p.x, 0, p.y], yaw, {
-      ph: t * 14 + m.id, amp: moving ? 0.7 : 0, work: m.state === 'digging' ? t * 12 + m.id : 0,
+      ph: t * (m.hasted ? 24 : 14) + m.id, amp: moving ? 0.7 : 0,
+      work: m.state === 'digging' ? t * (m.hasted ? 22 : 12) + m.id : 0,
+      emit: m.id === view.hover ? 0.35 : 0,
+      extra: m.state === 'sulking' ? chain(rotX(0.5)) : null,
     });
   }
   for (const h of s.heroes) {
@@ -288,19 +326,24 @@ export function dynamic(store, now, view, facings = new Map()) {
     });
     bar(b, [p.x, 1.0, p.y], h.hp / h.maxHp, view.yaw);
   }
-  // The hand: always at the cursor with its own little light; a carried hero dangles.
+  // The hand: always at the cursor with its own little light; what it holds dangles
+  // (the next to drop lowest, up to three shown). Over a unit with nothing held, it
+  // winds up for a slap.
   if (view.cursor) {
     const [cx, cy, cz] = view.cursor;
-    const held = s.hand ? s.heroes.find((h) => h.id === s.hand) : null;
-    const hy = cy + (held ? 1.7 : 0.9);
-    figure(b, HAND, 0, [cx, hy, cz], view.yaw + Math.PI, {});
-    if (held) {
-      const wob = Math.sin(t * 6) * 0.25;
+    const held = (s.held || []).slice(-3).reverse().map((id) =>
+      s.heroes.find((h) => h.id === id) ? { model: HERO, id, drop: 0.85 } : { model: GREMLIN, id, drop: 0.55 });
+    const ready = !held.length && view.hover ? 'ready' : 'idle';
+    const pose = handPose(ready, t, now - (view.slapAt ?? -Infinity));
+    const hy = cy + (held.length ? 1.7 : 0.9) + pose.lift;
+    figure(b, HAND, 0, [cx + pose.wiggle, hy, cz], view.yaw + Math.PI, { extra: rotX(pose.tilt) });
+    held.forEach((u, i) => {
+      const wob = Math.sin(t * 6 + i) * 0.25;
       // Hanging by the collar: feet down, swinging under the hand.
-      figure(b, HERO, held.id, [cx, hy - 0.05, cz], view.yaw, {
-        extra: chain(rotZ(wob), translate(0, -0.85, 0)), ph: t * 20, amp: 0.9, emit: 0.15,
+      figure(b, u.model, u.id, [cx + i * 0.18, hy - 0.05 - i * 0.12, cz], view.yaw, {
+        extra: chain(rotZ(wob), translate(0, -u.drop, 0)), ph: t * 20, amp: 0.9, emit: 0.15,
       });
-    }
+    });
     lights.push({ p: [cx, cy + 1.6, cz], r: 4.5, col: [0.9, 0.7, 0.5], flicker: 0.05 });
   }
   return { boxes: b, lights };

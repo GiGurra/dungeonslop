@@ -1,4 +1,4 @@
-{"description": "drag with the dig tool marks rock; the gremlins dig it out", "seed": 1, "steps": [
+{"description": "a drag with the hand marks rock; the gremlins dig it out", "seed": 1, "steps": [
   {"key": "1"},
   {"drag": [[23, 16], [25, 16]]},
   {"ticks": 1},

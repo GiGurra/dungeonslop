@@ -1,0 +1,23 @@
+{"name": "hand-stack", "seed": 1,
+ "steps": [
+  {"at": 0, "cmd": {"t": "pickup", "id": 1}},
+  {"at": 0, "cmd": {"t": "pickup", "id": 2}},
+  {"at": 0, "cmd": {"t": "pickup", "id": 3}},
+  {"at": 1, "cmd": {"t": "drop", "x": 20, "y": 10}},
+  {"at": 2, "cmd": {"t": "pickup", "id": 3}},
+  {"at": 3, "cmd": {"t": "drop", "x": 20, "y": 5}},
+  {"at": 3, "cmd": {"t": "drop", "x": 20, "y": 6}},
+  {"at": 3, "cmd": {"t": "drop", "x": 20, "y": 7}},
+  {"at": 3, "cmd": {"t": "drop", "x": 20, "y": 8}}],
+ "expect": [
+  {"at": 1, "path": "held.#", "eq": 3},
+  {"at": 1, "path": "hand", "eq": 3},
+  {"at": 1, "path": "minions.2.state", "eq": "carried"},
+  {"at": 2, "path": "held.#", "eq": 2},
+  {"at": 2, "path": "minions[id=3].0.y", "eq": 10500},
+  {"at": 3, "path": "held.#", "eq": 3},
+  {"at": 4, "path": "held.#", "eq": 0},
+  {"at": 4, "path": "minions[id=3].0.y", "eq": 5500},
+  {"at": 4, "path": "minions[id=1].0.y", "eq": 7500},
+  {"at": 4, "path": "events[t=error].#", "eq": 1}
+ ]}

@@ -14,14 +14,14 @@ const (
 
 // RoomDef is one room type's rules.
 type RoomDef struct {
-	Name   string
-	Cost   int    // mana per tile to build; upgrading level L costs Cost*L
-	Ticks  int    // how long one attempt takes
-	Harm   int    // percent of max HP an attempt costs a hero of the same level
-	XP     int    // XP per room level for a hero of the same level
-	Gold   int    // treasure: gold per build or upgrade
-	Burst  int    // percent of the harm dealt on the first tick (the rest spreads out)
-	Unlock string // non-empty: needs the artifact that unlocks this (deep.go)
+	Name   string `json:"name"`
+	Cost   int    `json:"cost"`             // mana per tile to build; upgrading level L costs Cost*L
+	Ticks  int    `json:"ticks"`            // how long one attempt takes
+	Harm   int    `json:"harm"`             // percent of max HP an attempt costs a hero of the same level
+	XP     int    `json:"xp"`               // XP per room level for a hero of the same level
+	Gold   int    `json:"gold,omitempty"`   // treasure: gold per build or upgrade
+	Burst  int    `json:"burst,omitempty"`  // percent of the harm dealt on the first tick (the rest spreads out)
+	Unlock string `json:"unlock,omitempty"` // non-empty: needs the artifact that unlocks this (deep.go)
 }
 
 // Rooms are the room types, indexed by RoomType.

@@ -1,0 +1,108 @@
+{
+ "name": "mark-drag",
+ "seed": 1,
+ "steps": [
+  {
+   "at": 0,
+   "cmd": {
+    "t": "mark",
+    "x0": 23,
+    "y0": 15,
+    "x1": 26,
+    "y1": 17
+   }
+  },
+  {
+   "at": 1,
+   "cmd": {
+    "t": "mark",
+    "x0": 24,
+    "y0": 16,
+    "x1": 30,
+    "y1": 16
+   }
+  },
+  {
+   "at": 2,
+   "cmd": {
+    "t": "mark",
+    "x0": 30,
+    "y0": 20,
+    "x1": 26,
+    "y1": 17
+   }
+  },
+  {
+   "at": 3,
+   "cmd": {
+    "t": "mark",
+    "x0": 24,
+    "y0": 15,
+    "x1": 25,
+    "y1": 15
+   }
+  }
+ ],
+ "expect": [
+  {
+   "at": 1,
+   "path": "tile.23.15.mark",
+   "eq": true
+  },
+  {
+   "at": 1,
+   "path": "tile.26.17.mark",
+   "eq": true
+  },
+  {
+   "at": 1,
+   "path": "tile.22.16.mark",
+   "eq": false
+  },
+  {
+   "at": 2,
+   "path": "tile.24.16.mark",
+   "eq": false
+  },
+  {
+   "at": 2,
+   "path": "tile.26.16.mark",
+   "eq": false
+  },
+  {
+   "at": 2,
+   "path": "tile.30.16.mark",
+   "eq": false
+  },
+  {
+   "at": 2,
+   "path": "tile.24.15.mark",
+   "eq": true
+  },
+  {
+   "at": 3,
+   "path": "tile.26.17.mark",
+   "eq": true
+  },
+  {
+   "at": 3,
+   "path": "tile.30.20.mark",
+   "eq": true
+  },
+  {
+   "at": 4,
+   "path": "tile.24.15.mark",
+   "eq": false
+  },
+  {
+   "at": 4,
+   "path": "tile.25.15.mark",
+   "eq": false
+  },
+  {
+   "at": 4,
+   "path": "tile.23.15.mark",
+   "eq": true
+  }
+ ]
+}

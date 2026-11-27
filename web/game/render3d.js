@@ -174,6 +174,11 @@ export class Render3D {
 
   // focus looks at the point (x, y) in tiles; footprint: the ground in view ([x, y] x4).
   focus(x, y) { this.setCam({ tx: x, tz: y }); }
+  // reset: the default view over the Dungeon Heart (a middle click, Home).
+  reset(store) {
+    const s = store.cur;
+    this.setCam({ ...C.camera(), ...(s ? { tx: s.heart.x + 0.5, tz: s.heart.y + 1 } : {}) });
+  }
   footprint() { return C.footprint(this.cam, this.aspect); }
 
   // pick: what is under the CSS pixel: {t: tile {x, y}, f: ground point in tiles,
@@ -183,16 +188,23 @@ export class Render3D {
     if (!s) return null;
     const m = C.matrices(this.cam, this.aspect);
     const r = C.ray(m, ...this.ndc(px, py));
-    let hero = 0, best = Infinity;
+    let hero = 0, minion = 0, best = Infinity;
     for (const h of s.heroes) {
       if (h.state === 'dead' || h.state === 'town' || h.state === 'carried' || h.state === 'gone') continue;
       const p = store.pos('heroes', h.id, now);
       const t = rayCapsule(r, [p.x, -0.15, p.y], 1.0, 0.3); // from below the feet: a click at the feet (y 0) picks too
       if (t != null && t < best) { best = t; hero = h.id; }
     }
+    for (const g of s.minions) {
+      if (g.state === 'carried') continue;
+      const p = store.pos('minions', g.id, now);
+      const t = rayCapsule(r, [p.x, -0.15, p.y], 0.7, 0.28);
+      if (t != null && t < best) { best = t; minion = g.id; hero = 0; }
+    }
+    if (minion && hero) minion = 0;
     const hit = rayGrid(r, s.w, s.h, (x, z) => (solid(store.tile(x, z)) ? WALL : 0));
-    if (!hit) return hero ? { t: null, f: null, p: null, hero } : null;
-    return { t: { x: hit.x, y: hit.z }, f: { x: hit.p[0], y: hit.p[2] }, p: hit.p, hero };
+    if (!hit) return hero || minion ? { t: null, f: null, p: null, hero, minion } : null;
+    return { t: { x: hit.x, y: hit.z }, f: { x: hit.p[0], y: hit.p[2] }, p: hit.p, hero, minion };
   }
 
   draw(store, now, ui) {
@@ -223,7 +235,7 @@ export class Render3D {
       this.decor = decor(store);
       this.decorKey = key + goldKey;
     }
-    const dyn = dynamic(store, now, { yaw: this.cam.yaw, cursor: ui.cursorP || null, hover: ui.hover }, this.facings);
+    const dyn = dynamic(store, now, { yaw: this.cam.yaw, cursor: ui.cursorP || null, hover: ui.hover, slapAt: ui.slapAt }, this.facings);
     if (s.tick !== this.fxTick) { // a new snapshot: start its events' effects
       if (this.fxTick >= 0) this.fx.push(...effectsOf(s, now));
       this.fxTick = s.tick;

@@ -62,7 +62,7 @@ test('recordActions: trusted input only, tagged controls, bound keys, the view',
   const { recordActions } = await import('./testapi.js');
   const doc = new Target(), win = new Target(), canvas = new Target();
   doc.defaultView = win;
-  const ui = { tool: 'pen' };
+  const ui = { tool: 'pen', actHooks: new Set() };
   const done = recordActions(doc, canvas, ui);
   const button = (action) => ({ closest: () => (action ? { dataset: { action } } : null) });
   doc.fire('click', { isTrusted: true, target: button('speed:2') });
@@ -72,13 +72,14 @@ test('recordActions: trusted input only, tagged controls, bound keys, the view',
   win.fire('keydown', { isTrusted: true, key: 'W' });
   win.fire('keydown', { isTrusted: true, key: 'x' }); // not bound
   canvas.fire('mousedown', { isTrusted: true, button: 0 });
-  canvas.fire('mousedown', { isTrusted: true, button: 2 });
+  canvas.fire('mousedown', { isTrusted: true, button: 2 }); // main.js says what it was:
+  for (const f of ui.actHooks) f('right:slap');
   canvas.fire('wheel', { isTrusted: true });
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 });
   canvas.fire('mousemove', { isTrusted: true, clientX: 100, clientY: 50 }); // the middle
   assert.ok(!done.has('mouse:edge'));
   canvas.fire('mousemove', { isTrusted: true, clientX: 100, clientY: 1 }); // the top edge
-  assert.deepEqual([...done].sort(), ['input:volume', 'key:w', 'mouse:edge', 'mouse:pan', 'mouse:zoom', 'speed:2', 'use:pen']);
+  assert.deepEqual([...done].sort(), ['input:volume', 'key:w', 'mouse:edge', 'mouse:zoom', 'right:slap', 'speed:2', 'use:pen']);
   assert.equal(recordActions(undefined, canvas, ui).size, 0);
 });
 

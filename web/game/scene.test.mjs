@@ -85,7 +85,7 @@ test('dynamic: heroes drawn with HP bars, carried ones only at the cursor', () =
   const base = dynamic(storeOf(MAP), 0, { yaw: 0, cursor: null, hover: 0 }).boxes.n;
   const one = dynamic(storeOf(MAP, { heroes: [hero(1, 'seeking')] }), 0, { yaw: 0, cursor: null, hover: 0 }).boxes.n;
   assert.ok(one - base > 10); // a figure + a bar
-  const carried = storeOf(MAP, { heroes: [hero(1, 'carried')], hand: 1 });
+  const carried = storeOf(MAP, { heroes: [hero(1, 'carried')], hand: 1, held: [1] });
   assert.equal(dynamic(carried, 0, { yaw: 0, cursor: null, hover: 0 }).boxes.n, base);
   const atCursor = dynamic(carried, 0, { yaw: 0, cursor: [3, 0, 2], hover: 0 });
   assert.ok(atCursor.boxes.n > one); // the hand + the dangling hero
@@ -157,4 +157,33 @@ test('the Heart sits on a 3x3 dais of plain floor, with corner pillars', async (
   // Four corners, four pillars of four boxes each, compared with no free corners.
   const cramped = storeOf(['###', '#H#', '#P#']);
   assert.ok(decor(st).boxes.n >= decor(cramped).boxes.n + 16);
+});
+
+test('turnToward eases the short way round; workYaw faces the work tile', async () => {
+  const { turnToward, workYaw, handPose } = await import('./scene.js');
+  assert.ok(Math.abs(turnToward(0, 1, 0.5) - 0.5) < 1e-9);
+  // From just below +pi to just above -pi: a small step across, not a full turn back.
+  const a = turnToward(3.1, -3.1, 0.5);
+  assert.ok(Math.abs(a - (3.1 + 0.0416)) < 0.01, `got ${a}`);
+  assert.equal(workYaw({ x: 2.5, y: 2.5 }, { x: -1, y: -1 }), null);
+  assert.ok(Math.abs(workYaw({ x: 2.5, y: 2.5 }, { x: 3, y: 2 }) - Math.PI / 2) < 1e-9); // +x
+  assert.ok(Math.abs(workYaw({ x: 2.5, y: 2.5 }, { x: 2, y: 3 })) < 1e-9); // +z
+  // The hand: still when idle, raised and wiggling when ready, swinging through a slap.
+  assert.deepEqual(handPose('idle', 1), { lift: 0, tilt: 0, wiggle: 0 });
+  assert.equal(handPose('ready', 1).lift, 0.5);
+  assert.notEqual(handPose('ready', 1).wiggle, handPose('ready', 1.05).wiggle);
+  assert.ok(handPose('idle', 1, 0).tilt < handPose('idle', 1, 200).tilt);
+});
+
+test('a digging gremlin turns toward its rock, eased over frames', async () => {
+  const { dynamic } = await import('./scene.js');
+  const g = { id: 1, state: 'digging', x: 2500, y: 2500, face: { x: 3, y: 2 }, hp: 20, maxHp: 20 };
+  const st = storeOf(MAP, { minions: [g] });
+  const f = new Map();
+  dynamic(st, 0, { yaw: 0, cursor: null, hover: 0 }, f);
+  const y1 = dynamic(st, 16, { yaw: 0, cursor: null, hover: 0 }, f) && f.get('m1');
+  for (let t = 32; t <= 1000; t += 16) dynamic(st, t, { yaw: 0, cursor: null, hover: 0 }, f); // a second of frames
+  const y2 = f.get('m1');
+  assert.ok(y1 > 0 && y1 < Math.PI / 2, `eased first step ${y1}`);
+  assert.ok(Math.abs(y2 - Math.PI / 2) < 0.2, `settled ${y2}`);
 });

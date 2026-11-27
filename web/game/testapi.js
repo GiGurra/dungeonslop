@@ -62,8 +62,11 @@ export function recordActions(doc, canvas, ui) {
     if (ev.isTrusted && bound.has(keyName(ev.key))) done.add(`key:${keyName(ev.key)}`);
   }, true);
   canvas?.addEventListener('mousedown', (ev) => {
-    if (ev.isTrusted) done.add(ev.button === 0 ? `use:${ui.tool}` : 'mouse:pan');
+    if (ev.isTrusted && ev.button === 0) done.add(`use:${ui.tool}`);
   }, true);
+  // What a press turned out to be (pick up, mark, drop, slap, pan, reset): main.js
+  // reports it for trusted input.
+  ui?.actHooks?.add((id) => done.add(id));
   canvas?.addEventListener('wheel', (ev) => { if (ev.isTrusted) done.add('mouse:zoom'); }, true);
   canvas?.addEventListener('mousemove', (ev) => {
     if (!ev.isTrusted) return;
@@ -130,10 +133,12 @@ export function install(d) {
     tileScreen(x, y) {
       return tilePoint(x, y, toScreen, (px, py) => view.pick?.(px, py, store, d.now())?.t, view.canvas);
     },
-    // heroScreen: a point in viewport px where a click hits hero id now (null: none).
+    // heroScreen: a point in viewport px where a click hits unit id (a hero or a
+    // gremlin) now (null: none).
     heroScreen(id) {
-      const p = store.pos('heroes', id, d.now());
-      return p && heroPoint(toScreen(p.x, p.y), id, (x, y) => view.pick?.(x, y, store, d.now())?.hero, view.canvas);
+      const p = store.pos('heroes', id, d.now()) || store.pos('minions', id, d.now());
+      const pickUnit = (x, y) => { const k = view.pick?.(x, y, store, d.now()); return k?.hero || k?.minion; };
+      return p && heroPoint(toScreen(p.x, p.y), id, pickUnit, view.canvas);
     },
     // draw renders one frame now (a snapshot's PNG shows this).
     draw() { view.draw(store, d.now(), ui); return true; },

@@ -96,7 +96,7 @@ func TestPickupErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := w.pickup(id); err == nil {
-		t.Error("picked up into a full hand")
+		t.Error("picked up a hero already in the hand")
 	}
 	if err := w.drop(1, 1); err == nil {
 		t.Error("dropped a hero into rock")

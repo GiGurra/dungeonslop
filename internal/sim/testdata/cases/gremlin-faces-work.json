@@ -1,0 +1,9 @@
+{"name": "gremlin-faces-work", "seed": 1,
+ "steps": [{"at": 0, "cmd": {"t": "dig", "x0": 23, "y0": 16, "x1": 23, "y1": 16}}],
+ "expect": [
+  {"at": 1, "path": "minions[state=idle].#", "eq": 3},
+  {"at": 1, "path": "minions[state=walking].0.face.x", "eq": 23},
+  {"at": 1, "path": "minions[state=walking].0.face.y", "eq": 16},
+  {"at": 20, "path": "minions[state=digging].0.face.x", "eq": 23},
+  {"at": 20, "path": "minions[state=idle].0.face.x", "eq": -1}
+ ]}

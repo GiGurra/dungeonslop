@@ -1,18 +1,15 @@
-{"description": "every early tool from the toolbar and by key, each used on the map: dig, undig, spikes, treasure, upgrade, sell", "seed": 1, "steps": [
+{"description": "every early tool from the toolbar and by key, each used on the map: the hand (mark, unmark), spikes, treasure, upgrade, sell", "seed": 1, "steps": [
   {"key": "3"},
   {"click": "[data-action='tab:actions']"},
-  {"click": ".tools button", "text": "Dig"},
-  {"expect": {"path": "ui.tool", "eq": "dig"}},
+  {"click": ".tools button", "text": "Hand"},
+  {"expect": {"path": "ui.tool", "eq": "hand"}},
   {"drag": [[23, 16], [24, 16]]},
   {"ticks": 1},
   {"expect": {"path": "tile.24.16.mark", "eq": true}},
-  {"click": "[data-action='tab:actions']"},
-  {"click": ".tools button", "text": "Undig"},
-  {"expect": {"path": "ui.tool", "eq": "undig"}},
-  {"key": "1"},
-  {"key": "2"},
-  {"expect": {"path": "ui.tool", "eq": "undig"}},
-  {"drag": [[24, 16], [24, 16]]},
+  {"key": "3"},
+  {"key": "Escape"},
+  {"expect": {"path": "ui.tool", "eq": "hand"}},
+  {"clickTile": [24, 16]},
   {"ticks": 1},
   {"expect": {"path": "tile.24.16.mark", "eq": false}},
   {"expect": {"path": "tile.23.16.mark", "eq": true}},
@@ -60,8 +57,7 @@
   {"expect": {"path": "tile.18.17.room", "eq": "none"}},
   {"expect": {"path": "tile.21.14.room", "eq": "spikes"}},
 
-  {"click": "[data-action='tab:actions']"},
-  {"click": ".tools button", "text": "Hand"},
+  {"key": "1"},
   {"expect": {"path": "ui.tool", "eq": "hand"}},
   {"snapshot": "tools"}
 ]}

@@ -21,7 +21,7 @@ type Cmd struct {
 }
 
 // Commands lists every command: the registry test wants a case for each.
-var Commands = []string{"dig", "undig", "build", "sell", "upgrade", "pickup", "drop", "resurrect"}
+var Commands = []string{"dig", "undig", "mark", "build", "sell", "upgrade", "pickup", "drop", "slap", "resurrect"}
 
 // Queue adds a command for the next tick.
 func (w *World) Queue(c Cmd) { w.queue = append(w.queue, c) }
@@ -40,6 +40,11 @@ func (w *World) apply(c Cmd) error {
 			w.changed()
 		}
 		return nil
+	case "mark":
+		w.mark(c)
+		return nil
+	case "slap":
+		return w.slap(c.ID)
 	case "build":
 		r, ok := RoomByName(c.Room)
 		if !ok {

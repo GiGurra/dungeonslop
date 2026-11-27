@@ -9,19 +9,23 @@ export const SPEEDS = [0, 1, 2, 4]; // the HUD's speed buttons (0: pause)
 export const SPEED_KEY = ' '; // toggles pause
 export const MUTE_KEY = 'm';
 // The camera keys (main.js feeds held keys to view.nudge): move, turn.
-export const CAMERA_KEYS = ['w', 'a', 's', 'd', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'q', 'e'];
+export const CAMERA_KEYS = ['w', 'a', 's', 'd', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'q', 'e', 'Home'];
+export const HAND_KEY = 'Escape'; // back to the Hand
+// What the mouse does beyond the tools: the Hand's pick up and dig marking, the right
+// button's drop and slap, the middle button's pan (drag) and camera reset (click).
+export const MOUSE = ['hand:pickup', 'hand:mark', 'right:drop', 'right:slap', 'mouse:pan', 'mouse:reset', 'mouse:zoom', 'mouse:edge'];
 // HUD controls that are not per tool or speed.
 export const CONTROLS = ['button:resurrect', 'button:relics', 'button:mute', 'input:volume'];
 
 // keyName is a key event's key as the registry names it (letters lower case, Space).
 export const keyName = (k) => (k === ' ' ? 'Space' : k.length === 1 ? k.toLowerCase() : k);
 
-export const BOUND_KEYS = [...TOOLS.map((t) => t.key), SPEED_KEY, MUTE_KEY, ...CAMERA_KEYS];
+export const BOUND_KEYS = [...TOOLS.map((t) => t.key), SPEED_KEY, MUTE_KEY, HAND_KEY, ...CAMERA_KEYS];
 
 // actionList: every action id. use:<tool> is the tool used on the map (a click or
 // drag with it); toolbar:<tool> its button; key:<k> a key bind; speed:<n> a speed
-// button; mouse:pan, mouse:zoom and mouse:edge (the pointer at the view's edge) the
-// camera's mouse controls; tab:<id> a build menu tab.
+// button; MOUSE the rest of the mouse (mouse:edge: the pointer at the view's edge);
+// tab:<id> a build menu tab.
 export function actionList() {
   return [
     ...TOOLS.flatMap((t) => [`use:${t.id}`, `toolbar:${t.id}`]),
@@ -29,6 +33,6 @@ export function actionList() {
     ...SPEEDS.map((v) => `speed:${v}`),
     ...CONTROLS,
     ...TABS.map((t) => `tab:${t.id}`),
-    'mouse:pan', 'mouse:zoom', 'mouse:edge',
+    ...MOUSE,
   ];
 }

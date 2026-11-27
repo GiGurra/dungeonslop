@@ -51,10 +51,23 @@ export class Render2D {
       const d = Math.hypot(p.x - fx, p.y - fy);
       if (d < bestD) { hero = h.id; bestD = d; }
     }
-    return { t: { x: Math.floor(fx), y: Math.floor(fy) }, f: { x: fx, y: fy }, p: [fx, 0, fy], hero };
+    let minion = 0;
+    if (!hero) {
+      for (const g of store.cur?.minions || []) {
+        if (g.state === 'carried') continue;
+        const p = store.pos('minions', g.id, now);
+        const d = Math.hypot(p.x - fx, p.y - fy);
+        if (d < bestD) { minion = g.id; bestD = d; }
+      }
+    }
+    return { t: { x: Math.floor(fx), y: Math.floor(fy) }, f: { x: fx, y: fy }, p: [fx, 0, fy], hero, minion };
   }
   edgePan(d, dt) { const sp = (600 / this.cam.scale) * dt; this.cam.x += d[0] * sp; this.cam.y -= d[1] * sp; }
   focus(x, y) { this.cam.x = x; this.cam.y = y; }
+  reset(store) {
+    const s = store.cur;
+    Object.assign(this.cam, { x: s ? s.heart.x + 0.5 : 20.5, y: s ? s.heart.y + 0.5 : 12, scale: 28 });
+  }
   footprint() {
     const { cam, canvas } = this, hw = canvas.clientWidth / 2 / cam.scale, hh = canvas.clientHeight / 2 / cam.scale;
     return [[cam.x - hw, cam.y + hh], [cam.x + hw, cam.y + hh], [cam.x + hw, cam.y - hh], [cam.x - hw, cam.y - hh]];
@@ -97,6 +110,7 @@ export class Render2D {
     this.portal(s.portal, now);
 
     for (const m of s.minions) {
+      if (m.state === 'carried') continue;
       const p = store.pos('minions', m.id, now);
       ctx.fillStyle = '#7ad04a';
       ctx.beginPath();
@@ -119,7 +133,7 @@ export class Render2D {
     }
     // The hand: a carried hero dangles at the cursor.
     if (s.hand && ui.cursorF) {
-      const h = s.heroes.find((h) => h.id === s.hand);
+      const h = s.heroes.find((h) => h.id === s.hand) || s.minions.find((m) => m.id === s.hand);
       const wob = Math.sin(now / 120) * 0.08;
       if (h) this.hero(h, { x: ui.cursorF.x + wob, y: ui.cursorF.y - 0.3 }, true);
     }

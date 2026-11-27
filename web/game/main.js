@@ -1,6 +1,6 @@
 // Glue: the socket, the camera, the mouse and keys, the frame loop.
 import { Store } from './state.js';
-import { TOOLS, commandFor } from './tools.js';
+import { TOOLS, commandFor, rightCommand } from './tools.js';
 import { Render2D } from './render2d.js';
 import { Render3D } from './render3d.js';
 import { mountHud } from './hud.js';
@@ -27,12 +27,14 @@ const msgHooks = new Set(); // extra listeners on server messages (testapi.js)
 const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 
 const ui = {
-  tool: 'dig',
-  drag: null, // {a, b} tiles while dragging
+  tool: 'hand',
+  drag: null, // {a, b, unit} tiles while dragging (unit: the hero or gremlin pressed on)
   cursor: null, // tile under the mouse
   cursorF: null, // the mouse in tiles (float)
-  hover: 0, // hero id under the mouse
+  hover: 0, // hero or gremlin id under the mouse
+  slapAt: -Infinity, // frame time of the last slap (the hand's swing)
   listeners: new Set(),
+  actHooks: new Set(), // (action id) for what real input did (testapi.js: the registry)
   setTool(t) { ui.tool = t; ui.changed(); },
   setSpeed(n) { send({ t: 'speed', speed: n }); },
   send(m) { send(m); },
@@ -80,26 +82,62 @@ function hover(ev) {
   ui.cursor = k?.t || null;
   ui.cursorF = k?.f || null;
   ui.cursorP = k?.p || null;
-  ui.hover = k?.hero || 0;
+  ui.hover = k?.hero || k?.minion || 0;
   return k;
 }
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// act reports what a real (trusted) input did, for the action registry (actions.js).
+const act = (ev, id) => { if (ev.isTrusted) for (const f of ui.actHooks) f(id); };
+
+// Mouse (Dungeon Keeper style): left: the tool (the Hand picks up and marks rock),
+// right click: drop / slap, middle: drag pans, a click resets the camera.
+// No browser menu anywhere on the page.
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+let middle = null; // {x, y, moved} while the middle button is down
 canvas.addEventListener('mousedown', (ev) => {
-  if (ev.button === 2 || ev.button === 1) { panning = true; view.panStart(...local(ev)); return; }
-  const t = hover(ev)?.t;
-  if (!t) return;
+  if (ev.button === 1) {
+    ev.preventDefault(); // no autoscroll
+    middle = { x: ev.clientX, y: ev.clientY, moved: false };
+    view.panStart(...local(ev));
+    return;
+  }
+  const k = hover(ev);
+  if (ev.button === 2) {
+    const cmd = rightCommand(k?.t, store, ui.hover);
+    if (cmd) {
+      if (cmd.t === 'slap') ui.slapAt = now;
+      act(ev, cmd.t === 'slap' ? 'right:slap' : 'right:drop');
+      send({ t: 'cmd', cmd });
+    }
+    return;
+  }
+  if (ev.button !== 0 || !k?.t) return;
   const tool = TOOLS.find((x) => x.id === ui.tool);
-  if (tool.drag) ui.drag = { a: t, b: t };
-  else fire(t, t);
+  if (tool.drag) ui.drag = { a: k.t, b: k.t, unit: ui.hover };
+  else fire(k.t, k.t, ui.hover);
 });
 window.addEventListener('mousemove', (ev) => {
-  if (panning) { view.panTo(...local(ev)); return; }
+  if (middle) {
+    if (Math.abs(ev.clientX - middle.x) + Math.abs(ev.clientY - middle.y) > 4) middle.moved = panning = true;
+    if (panning) { view.panTo(...local(ev)); act(ev, 'mouse:pan'); }
+    return;
+  }
   const t = hover(ev)?.t;
   if (ui.drag && t) ui.drag.b = t;
 });
-window.addEventListener('mouseup', () => {
-  if (panning) { panning = false; view.panEnd(); }
-  if (ui.drag) { fire(ui.drag.a, ui.drag.b); ui.drag = null; }
+window.addEventListener('mouseup', (ev) => {
+  if (middle && ev.button === 1) {
+    if (panning) view.panEnd();
+    else { view.reset(store); act(ev, 'mouse:reset'); } // a middle click: back over the Heart
+    middle = null;
+    panning = false;
+  }
+  if (ui.drag && ev.button === 0) {
+    const cmd = fire(ui.drag.a, ui.drag.b, ui.drag.unit);
+    if (cmd?.t === 'pickup') act(ev, 'hand:pickup');
+    if (cmd?.t === 'mark') act(ev, 'hand:mark');
+    ui.drag = null;
+    ui.changed();
+  }
 });
 canvas.addEventListener('wheel', (ev) => {
   ev.preventDefault();
@@ -110,14 +148,17 @@ window.addEventListener('keydown', (ev) => {
   const t = TOOLS.find((x) => x.key === ev.key);
   if (t) ui.setTool(t.id);
   if (ev.key === ' ') { ev.preventDefault(); ui.setSpeed(store.cur?.speed ? 0 : 1); } // not also a click on a focused HUD button
+  if (ev.key === 'Home') { ev.preventDefault(); view.reset(store); }
+  if (ev.key === 'Escape') ui.setTool('hand');
   keys.add(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
 });
 window.addEventListener('keyup', (ev) => keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key));
 window.addEventListener('blur', () => keys.clear());
 
-function fire(a, b) {
-  const cmd = commandFor(ui.tool, a, b, store, () => ui.hover);
+function fire(a, b, unit) {
+  const cmd = commandFor(ui.tool, a, b, store, unit);
   if (cmd) send({ t: 'cmd', cmd });
+  return cmd;
 }
 
 function frame(t) {
@@ -129,7 +170,7 @@ function frame(t) {
   // The world moves under a still mouse (and the camera with the keys): re-pick.
   if (lastMouse && !panning) {
     const k = view.pick(...lastMouse, store, now);
-    ui.cursor = k?.t || null; ui.cursorF = k?.f || null; ui.cursorP = k?.p || null; ui.hover = k?.hero || 0;
+    ui.cursor = k?.t || null; ui.cursorF = k?.f || null; ui.cursorP = k?.p || null; ui.hover = k?.hero || k?.minion || 0;
     if (ui.drag && k?.t) ui.drag.b = k.t;
   }
   if (ui.hover !== shownHover) { shownHover = ui.hover; ui.changed(); } // the hero list marks them

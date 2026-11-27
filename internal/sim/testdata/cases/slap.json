@@ -1,0 +1,102 @@
+{
+ "name": "slap",
+ "seed": 1,
+ "steps": [
+  {
+   "at": 0,
+   "cmd": {
+    "t": "slap",
+    "id": 1
+   }
+  },
+  {
+   "at": 1,
+   "cmd": {
+    "t": "slap",
+    "id": 1
+   }
+  },
+  {
+   "at": 2,
+   "cmd": {
+    "t": "slap",
+    "id": 1
+   }
+  },
+  {
+   "at": 3,
+   "cmd": {
+    "t": "slap",
+    "id": 1
+   }
+  },
+  {
+   "at": 4,
+   "cmd": {
+    "t": "slap",
+    "id": 1
+   }
+  },
+  {
+   "at": 5,
+   "cmd": {
+    "t": "slap",
+    "id": 1
+   }
+  },
+  {
+   "at": 55,
+   "cmd": {
+    "t": "slap",
+    "id": 5
+   }
+  }
+ ],
+ "expect": [
+  {
+   "at": 1,
+   "path": "minions.0.hp",
+   "eq": 17
+  },
+  {
+   "at": 1,
+   "path": "minions.0.hasted",
+   "eq": true
+  },
+  {
+   "at": 1,
+   "path": "events.0.t",
+   "eq": "slap"
+  },
+  {
+   "at": 6,
+   "path": "minions.0.state",
+   "eq": "sulking"
+  },
+  {
+   "at": 6,
+   "path": "minions.0.hp",
+   "eq": 1
+  },
+  {
+   "at": 56,
+   "path": "heroes.0.hasted",
+   "eq": true
+  },
+  {
+   "at": 56,
+   "path": "heroes.0.mood",
+   "eq": -2
+  },
+  {
+   "at": 56,
+   "path": "rep",
+   "eq": 495
+  },
+  {
+   "at": 300,
+   "path": "minions.0.state",
+   "ne": "sulking"
+  }
+ ]
+}

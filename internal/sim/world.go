@@ -146,7 +146,7 @@ func New(cfg Config) *World {
 	w.at(w.HeartAt.X, w.HeartAt.Y).Kind = Heart
 	for i := range MinionCount {
 		p := P{18 + 4*(i%2), 14 + 4*(i/2)}
-		w.Minions = append(w.Minions, &Minion{ID: w.newID(), X: center(p.X), Y: center(p.Y)})
+		w.Minions = append(w.Minions, &Minion{ID: w.newID(), X: center(p.X), Y: center(p.Y), HP: MinionMaxHP})
 	}
 	mapRng := rng.New(cfg.Seed ^ 0x9e3779b9) // its own stream: map changes don't reshuffle the heroes
 	w.bury(&mapRng)

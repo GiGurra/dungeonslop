@@ -8,8 +8,15 @@ type Minion struct {
 	State  MinionState
 
 	searched int // TilesVer+1 of its last fruitless search (0: never searched)
-	wait     int // ticks to sulk before looking for work again (after it couldn't afford a dig)
+	wait     int // ticks to wait before looking for work again (after it couldn't afford a dig)
+
+	HP      int // slaps hurt; it heals slowly
+	HasteTo int // slapped: works faster until this tick
+	SulkTo  int // sulking until this tick
 }
+
+// MinionMaxHP is a gremlin's health.
+const MinionMaxHP = 20
 
 // ManaWait is how long a minion waits after a dig it couldn't afford.
 const ManaWait = 20
@@ -21,9 +28,11 @@ const (
 	MinionIdle MinionState = iota
 	MinionWalking
 	MinionDigging
+	MinionCarried // in the keeper's hand
+	MinionSulking // slapped once too often: won't work for a while
 )
 
-var minionStateNames = [...]string{"idle", "walking", "digging"}
+var minionStateNames = [...]string{"idle", "walking", "digging", "carried", "sulking"}
 
 func (s MinionState) String() string { return minionStateNames[s] }
 
@@ -40,6 +49,18 @@ func (w *World) claimed(i int, by *Minion) bool {
 }
 
 func (w *World) stepMinion(m *Minion) {
+	if m.HP < MinionMaxHP && w.Tick%MinionHeal == 0 {
+		m.HP++
+	}
+	switch m.State {
+	case MinionCarried:
+		return
+	case MinionSulking:
+		if w.Tick < m.SulkTo {
+			return
+		}
+		m.State, m.searched = MinionIdle, 0
+	}
 	if m.State != MinionIdle {
 		t := &w.Tiles[m.Target]
 		if !t.Kind.Diggable() || !t.Mark {
@@ -54,7 +75,7 @@ func (w *World) stepMinion(m *Minion) {
 		}
 		w.findDig(m)
 	case MinionWalking:
-		if m.walk(MinionSpeed) {
+		if m.walk(w.minionSpeed(m)) {
 			m.State = MinionDigging
 		}
 	case MinionDigging:
@@ -71,7 +92,7 @@ func (w *World) stepMinion(m *Minion) {
 			}
 			t.Dig = DigTicksAt(d)
 		}
-		t.Dig--
+		t.Dig -= min(t.Dig, w.minionWork(m))
 		if t.Dig == 0 {
 			w.dug(m.Target)
 			m.State = MinionIdle
@@ -85,6 +106,7 @@ func (w *World) findDig(m *Minion) {
 		return // nothing changed since it last found no work
 	}
 	f := w.flood(m.tile())
+	skipped := false
 	for _, i := range f.order {
 		x, y := i%w.W, i/w.W
 		for _, d := range dirs {
@@ -96,10 +118,29 @@ func (w *World) findDig(m *Minion) {
 			if t := w.Tiles[n]; !t.Kind.Diggable() || !t.Mark || w.claimed(n, m) {
 				continue
 			}
+			if w.closerIdle(m, x, y) {
+				skipped = true // leave it to the closer one
+				continue
+			}
 			m.Target, m.State = n, MinionWalking
 			m.goVia(f.pathTo(i))
 			return
 		}
 	}
-	m.searched = w.TilesVer + 1
+	if !skipped {
+		m.searched = w.TilesVer + 1
+	}
+}
+
+// closerIdle reports whether another idle gremlin, free to work, stands strictly
+// closer (Manhattan, in tiles) to the tile x, y than m does.
+func (w *World) closerIdle(m *Minion, x, y int) bool {
+	d := func(o *Minion) int { p := o.tile(); return abs(p.X-x) + abs(p.Y-y) }
+	mine := d(m)
+	for _, o := range w.Minions {
+		if o != m && o.State == MinionIdle && o.wait == 0 && d(o) < mine {
+			return true
+		}
+	}
+	return false
 }

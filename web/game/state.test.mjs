@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, TICK_MS } from './state.js';
 import { decode } from './tiles.js';
-import { commandFor, locked } from './tools.js';
+import { commandFor, rightCommand, buildPlan, locked } from './tools.js';
 
 const snap = (tick, x, extra = {}) => ({
   tick, w: 2, h: 1, hand: 0, heroes: [{ id: 5, x, y: 500 }], minions: [], events: [], ...extra,
@@ -52,14 +52,38 @@ test('tool commands', () => {
   const s = new Store();
   s.apply(snap(1, 500, { tiles: [2, 2] }), 0);
   const a = { x: 1, y: 2 }, b = { x: 3, y: 4 };
-  assert.deepEqual(commandFor('pen', a, b, s, () => 0), { t: 'build', room: 'pen', x0: 1, y0: 2, x1: 3, y1: 4 });
-  assert.deepEqual(commandFor('dig', a, b, s, () => 0), { t: 'dig', x0: 1, y0: 2, x1: 3, y1: 4 });
-  assert.deepEqual(commandFor('upgrade', a, b, s, () => 0), { t: 'upgrade', x: 3, y: 4 });
-  assert.deepEqual(commandFor('golem', a, b, s, () => 0), { t: 'build', room: 'golem', x0: 1, y0: 2, x1: 3, y1: 4 });
+  assert.deepEqual(commandFor('pen', a, b, s), { t: 'build', room: 'pen', x0: 1, y0: 2, x1: 3, y1: 4 });
+  assert.deepEqual(commandFor('upgrade', a, b, s), { t: 'upgrade', x: 3, y: 4 });
+  assert.deepEqual(commandFor('golem', a, b, s), { t: 'build', room: 'golem', x0: 1, y0: 2, x1: 3, y1: 4 });
   assert.equal(locked('golem', { locked: ['library', 'golem'] }), true);
   assert.equal(locked('pen', { locked: ['library', 'golem'] }), false);
-  assert.deepEqual(commandFor('hand', a, b, s, () => 5), { t: 'pickup', id: 5 });
-  assert.equal(commandFor('hand', a, b, s, () => 0), null);
-  s.cur.hand = 5;
-  assert.deepEqual(commandFor('hand', a, b, s, () => 0), { t: 'drop', x: 3, y: 4 });
+});
+
+test('the hand: left click picks up, left click/drag marks, right drops or slaps', () => {
+  const s = new Store();
+  s.apply(snap(1, 500, { tiles: [2, 2], held: [] }), 0);
+  const a = { x: 1, y: 2 }, b = { x: 3, y: 4 };
+  assert.deepEqual(commandFor('hand', a, a, s, 7), { t: 'pickup', id: 7 }, 'click on a unit');
+  assert.deepEqual(commandFor('hand', a, a, s, 0), { t: 'mark', x0: 1, y0: 2, x1: 1, y1: 2 }, 'click on rock');
+  assert.deepEqual(commandFor('hand', a, b, s, 7), { t: 'mark', x0: 1, y0: 2, x1: 3, y1: 4 }, 'a drag marks, even from a unit');
+  assert.deepEqual(rightCommand(b, s, 7), { t: 'slap', id: 7 }, 'empty hand: right slaps');
+  assert.equal(rightCommand(b, s, 0), null, 'empty hand, nobody there');
+  s.cur.held = [3, 9];
+  assert.deepEqual(rightCommand(b, s, 7), { t: 'drop', x: 3, y: 4 }, 'holding: right drops, even over a unit');
+});
+
+test('buildPlan prices a drag like the sim', () => {
+  const s = new Store();
+  // 3x1: floor, floor with a room (pen level 1: 2 + 1*8 + 1*64), rock.
+  s.apply({ ...snap(1, 500), w: 3, h: 1, mana: 150, tiles: [2, 2 + 8 + 64, 1], rooms: [{ name: 'pen', cost: 100 }] }, 0);
+  const p = buildPlan(s, { x: 0, y: 0 }, { x: 2, y: 0 }, 'pen');
+  assert.deepEqual(p.tiles.map((t) => t.ok), [true, false, false]);
+  assert.equal(p.count, 1);
+  assert.equal(p.cost, 100);
+  assert.equal(p.afford, true);
+  s.cur.mana = 40;
+  const q = buildPlan(s, { x: 2, y: 0 }, { x: 0, y: 0 }, 'pen');
+  assert.equal(q.afford, false);
+  assert.equal(q.need, 60);
+  assert.equal(buildPlan(s, { x: 2, y: 0 }, { x: 2, y: 0 }, 'pen').afford, false, 'nothing to build on');
 });

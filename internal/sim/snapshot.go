@@ -15,7 +15,9 @@ type Snapshot struct {
 	Digs     [][2]int      `json:"digs"`            // [tile index, work left] per tile being dug
 	Heroes   []HeroSnap    `json:"heroes"`
 	Minions  []MinionSnap  `json:"minions"`
-	Hand     int           `json:"hand"`     // hero ID in the hand, 0 = empty
+	Hand     int           `json:"hand"`     // the unit the next drop releases (hero or gremlin ID), 0 = empty
+	Held     []int         `json:"held"`     // every unit in the hand, bottom first (up to HandCap)
+	Rooms    []RoomSnap    `json:"rooms"`    // the room types and their rules, for the build menu
 	Tier     int           `json:"tier"`     // the level of heroes the dungeon draws
 	MaxLevel int           `json:"maxLevel"` // how high rooms can be upgraded now
 	HeroCap  int           `json:"heroCap"`
@@ -43,15 +45,26 @@ type HeroSnap struct {
 	Y      int    `json:"y"`
 	Target int    `json:"target"`
 	Reach  int    `json:"reach"` // the hardest challenge level it will try
+	Hasted bool   `json:"hasted,omitempty"`
 	DiedAt int    `json:"diedAt,omitempty"`
+}
+
+// RoomSnap is a room type on the wire.
+type RoomSnap struct {
+	RoomDef
+	Unlocked bool `json:"unlocked"`
 }
 
 // MinionSnap is a minion on the wire.
 type MinionSnap struct {
-	ID    int    `json:"id"`
-	State string `json:"state"`
-	X     int    `json:"x"`
-	Y     int    `json:"y"`
+	ID     int    `json:"id"`
+	State  string `json:"state"`
+	HP     int    `json:"hp"`
+	MaxHP  int    `json:"maxHp"`
+	Hasted bool   `json:"hasted,omitempty"`
+	Face   P      `json:"face"` // the tile it works on, faced while digging (-1,-1: none)
+	X      int    `json:"x"`
+	Y      int    `json:"y"`
 }
 
 // Snapshot returns the full state (tiles included).
@@ -59,8 +72,8 @@ func (w *World) Snapshot() Snapshot {
 	s := Snapshot{
 		Tick: w.Tick, W: w.W, H: w.H, Mana: w.Mana, Rep: w.Reputation, TilesVer: w.TilesVer,
 		Tiles: make([]int, len(w.Tiles)), Gold: [][2]int{}, Digs: [][2]int{},
-		Heroes: []HeroSnap{}, Minions: []MinionSnap{}, Hand: w.Hand.Hero, Tier: w.Tier(), MaxLevel: w.RoomMaxLevel(), HeroCap: w.HeroCap(),
-		Found: []ArtifactDef{}, Locked: []string{},
+		Heroes: []HeroSnap{}, Minions: []MinionSnap{}, Hand: w.Hand.Top(), Held: append([]int{}, w.Hand.IDs...), Tier: w.Tier(), MaxLevel: w.RoomMaxLevel(), HeroCap: w.HeroCap(),
+		Found: []ArtifactDef{}, Locked: []string{}, Rooms: []RoomSnap{},
 		Heart: w.HeartAt, Portal: w.PortalAt, Stats: w.Stats,
 		Events: append([]Event{}, w.Events...),
 	}
@@ -68,6 +81,9 @@ func (w *World) Snapshot() Snapshot {
 		s.Found = append(s.Found, Artifacts[a])
 	}
 	for r := range Rooms {
+		if r > 0 {
+			s.Rooms = append(s.Rooms, RoomSnap{Rooms[r], w.unlocked(RoomType(r))})
+		}
 		if r > 0 && !w.unlocked(RoomType(r)) {
 			s.Locked = append(s.Locked, Rooms[r].Name)
 		}
@@ -85,11 +101,16 @@ func (w *World) Snapshot() Snapshot {
 		s.Heroes = append(s.Heroes, HeroSnap{
 			ID: h.ID, Name: h.Name, Level: h.Level, XP: h.XP, Next: XPToNext(h.Level),
 			HP: h.HP, MaxHP: h.MaxHP, Gold: h.Gold, Mood: h.Mood, State: h.State.String(),
-			X: h.X, Y: h.Y, Target: h.Target, Reach: h.Reach(), DiedAt: h.DiedAt,
+			X: h.X, Y: h.Y, Target: h.Target, Reach: h.Reach(), DiedAt: h.DiedAt, Hasted: w.Tick < h.HasteTo,
 		})
 	}
 	for _, m := range w.Minions {
-		s.Minions = append(s.Minions, MinionSnap{ID: m.ID, State: m.State.String(), X: m.X, Y: m.Y})
+		face := P{-1, -1}
+		if m.State == MinionDigging || m.State == MinionWalking {
+			face = P{m.Target % w.W, m.Target / w.W}
+		}
+		s.Minions = append(s.Minions, MinionSnap{ID: m.ID, State: m.State.String(), X: m.X, Y: m.Y,
+			HP: m.HP, MaxHP: MinionMaxHP, Hasted: w.Tick < m.HasteTo, Face: face})
 	}
 	return s
 }

@@ -30,6 +30,7 @@ type Hero struct {
 	Explored bool  // looked around this visit (wandered to the far end)
 	wander   bool  // leaving via the far end
 	ReturnAt int   // tick it comes back from town
+	HasteTo  int   // slapped: hurries until this tick
 	DiedAt   int   // tick it died (the resurrection window runs from here)
 }
 
@@ -228,7 +229,7 @@ func (w *World) stepHero(h *Hero) {
 			h.Target, h.Path = -1, nil // sold under its feet
 			return
 		}
-		if h.walk(HeroSpeed) {
+		if h.walk(w.heroSpeed(h)) {
 			w.startAttempt(h)
 		}
 	case Attempting:
@@ -239,7 +240,7 @@ func (w *World) stepHero(h *Hero) {
 			w.emit(Event{T: "gone", Hero: h.ID})
 		}
 	case Leaving:
-		if h.walk(HeroSpeed) {
+		if h.walk(w.heroSpeed(h)) {
 			if h.wander {
 				h.wander = false
 				w.leave(h)
@@ -387,51 +388,11 @@ func (w *World) exit(h *Hero) {
 
 func (w *World) rep(d int) { w.Reputation = max(0, min(MaxReputation, w.Reputation+d)) }
 
-// Hand is the keeper's hand of god: it holds one hero at a time.
-type Hand struct {
-	Hero int // 0: empty
-}
-
 func (w *World) hero(id int) *Hero {
 	for _, h := range w.Heroes {
 		if h.ID == id {
 			return h
 		}
-	}
-	return nil
-}
-
-func (w *World) pickup(id int) error {
-	if w.Hand.Hero != 0 {
-		return fmt.Errorf("the hand is full")
-	}
-	h := w.hero(id)
-	if h == nil || h.State == Dead || h.State == InTown {
-		return fmt.Errorf("no hero %d in the dungeon", id)
-	}
-	h.State, h.Target, h.Path = Carried, -1, nil
-	w.Hand.Hero = id
-	w.emit(Event{T: "pickup", Hero: id})
-	return nil
-}
-
-func (w *World) drop(x, y int) error {
-	h := w.hero(w.Hand.Hero)
-	if h == nil {
-		return fmt.Errorf("the hand is empty")
-	}
-	if !w.walkable(x, y) {
-		return fmt.Errorf("can't drop a hero into rock")
-	}
-	h.X, h.Y = center(x), center(y)
-	h.State, h.Target, h.wander = Seeking, -1, false
-	h.mood(-1) // "Put me down!"
-	w.Hand.Hero = 0
-	w.emit(Event{T: "drop", Hero: h.ID, X: x, Y: y})
-	if i := w.idx(x, y); w.Tiles[i].Room.isChallenge() && !w.occupied(i, h) {
-		// Dropped into a challenge: no choice, no matter how hard. Keepers, mind this.
-		h.Target, h.Path = i, nil
-		w.startAttempt(h)
 	}
 	return nil
 }
