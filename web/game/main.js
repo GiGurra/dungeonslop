@@ -175,7 +175,7 @@ function frame(t) {
   }
   if (ui.hover !== shownHover) { shownHover = ui.hover; ui.changed(); } // the hero list marks them
   const r = canvas.getBoundingClientRect();
-  tip(ui.hover && !panning ? store.hero(ui.hover) : null, store, r.left + (lastMouse?.[0] || 0), r.top + (lastMouse?.[1] || 0));
+  tip(ui.hover && !panning ? ui.hover : 0, store, r.left + (lastMouse?.[0] || 0), r.top + (lastMouse?.[1] || 0));
   if (!window.__dsNoDraw) view.draw(store, now, ui); // cmd/sim pages draw only when asked (__ds.draw)
   minimap.draw(store, now, view.footprint());
   requestAnimationFrame(frame);

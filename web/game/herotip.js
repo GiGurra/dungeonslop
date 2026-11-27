@@ -1,6 +1,6 @@
-// The hover card: a small panel by the mouse saying who the hero under it is. Plain
+// The hover card: a small panel by the mouse saying who the hero or gremlin under it is. Plain
 // DOM, updated from the frame loop (game/main.js); its text comes from herotext.js.
-import { heroCard } from './herotext.js';
+import { unitCard } from './herotext.js';
 
 export function createTip(parent) {
   const el = document.createElement('div');
@@ -8,10 +8,11 @@ export function createTip(parent) {
   el.hidden = true;
   parent.appendChild(el);
   let last = '';
-  // update shows hero h's card at viewport px (x, y), or hides it (h null).
-  return function update(h, store, x, y) {
-    if (!h) { el.hidden = true; last = ''; return; }
-    const c = heroCard(h, store);
+  // update shows unit id's card (a hero or a gremlin) at viewport px (x, y), or hides
+  // it (id 0 or no such unit).
+  return function update(id, store, x, y) {
+    const c = id ? unitCard(id, store) : null;
+    if (!c) { el.hidden = true; last = ''; return; }
     const key = c.title + c.lines.join('|');
     if (key !== last) {
       el.replaceChildren();

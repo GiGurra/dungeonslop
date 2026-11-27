@@ -2,33 +2,13 @@
 import { h, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { heroStatus } from './herotext.js';
+import { heroStatus, describe } from './herotext.js';
+
+export { describe };
 import { BuildMenu } from './buildmenu.js';
 import { SPEEDS } from './actions.js';
 
 const html = htm.bind(h);
-
-// describe turns an event into a log line (null: not worth a line).
-export function describe(e, heroName) {
-  const n = heroName(e.hero);
-  switch (e.t) {
-    case 'arrive': return `${n} arrives, full of hope.`;
-    case 'complete': return `${n} beat a challenge (+${e.n} XP, +${e.n} mana).`;
-    case 'flee': return `${n} flees, sobbing (+${e.n} XP).`;
-    case 'death': return `${n} died. The surface will hear of this.`;
-    case 'leave': return `${n} heads home to brag.`;
-    case 'levelup': return `${n} is now level ${e.n}!`;
-    case 'loot': return `${n} found treasure. Delighted.`;
-    case 'pickup': return `You grab ${n}. "Hey!"`;
-    case 'drop': return `You put ${n} down. "Rude."`;
-    case 'resurrect': return `${n} is pulled back from the brink (-${e.n} mana). They'll remember.`;
-    case 'gone': return `${n} is gone for good.`;
-    case 'vein': return `A gold vein! +${e.n} mana.`;
-    case 'artifact': return `The gremlins dug up something: ${e.msg}.`;
-    case 'error': return e.msg;
-  }
-  return null;
-}
 
 function Hud({ store, ui }) {
   const [, setN] = useState(0);
