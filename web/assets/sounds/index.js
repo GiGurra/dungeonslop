@@ -62,6 +62,30 @@ export function scuffle() {
   }
 }
 
+// A gold vein opens: a rumble, then a shower of coins.
+export function vein() {
+  if (!live()) return;
+  const t = now();
+  env(noise(t, 0.4, 'lowpass', 300), t, 0.5, 0.02, 0.35).connect(out());
+  for (let i = 0; i < 9; i++) {
+    const dt = 0.1 + i * rnd(0.03, 0.06), f = rnd(2200, 4400);
+    env(osc('sine', f, f * 0.98, t + dt, 0.15), t + dt, 0.15, 0.001, 0.14).connect(out());
+  }
+}
+
+// A relic comes up: a low drone and a dissonant, slightly wrong chord. Something old.
+export function relic() {
+  if (!live()) return;
+  const t = now(), d = 2.2;
+  env(filter(osc('sawtooth', 55, 52, t, d), 'lowpass', 400), t, 0.25, 0.3, d - 0.3).connect(out());
+  for (const [f, g] of [[220, 0.12], [311.1, 0.1], [466.2, 0.07], [659.3, 0.04]]) {
+    const o = osc('sine', f, f * 0.985, t + 0.15, d);
+    vibrato(o, 0.7 + f / 900, f * 0.004, t + 0.15, d);
+    env(o, t + 0.15, g, 0.5, d - 0.6).connect(out());
+  }
+  env(noise(t, 0.5, 'highpass', 5000, 1), t, 0.08, 0.002, 0.45).connect(out());
+}
+
 // A plain challenge done: a soft wooden knock.
 export function complete() {
   if (!live()) return;
@@ -152,4 +176,4 @@ export function error() {
 }
 
 // name -> play, for the event cues (game/narrator.js names) and the dev gallery.
-export const SOUNDS = { dig, chatter, coins, spikes, scuffle, complete, heartbeat, portal, levelup, death, resurrect, flee, grab, thud, click, error };
+export const SOUNDS = { dig, vein, relic, chatter, coins, spikes, scuffle, complete, heartbeat, portal, levelup, death, resurrect, flee, grab, thud, click, error };

@@ -6,6 +6,8 @@ import { mulberry32 } from '../gen/rng.js';
 // Narrator rules per event type: candidate lines, how long (ticks) before this event
 // may speak again, and priority when several happen in one snapshot (higher wins).
 export const RULES = {
+  artifact: { lines: ['artifact1', 'artifact2', 'artifact3'], cooldown: 0, prio: 10 },
+  vein: { lines: ['vein1', 'vein2'], cooldown: 300, prio: 3 },
   death: { lines: ['death1', 'death2', 'death3'], cooldown: 50, prio: 9 },
   resurrect: { lines: ['resurrect1', 'resurrect2'], cooldown: 50, prio: 9 },
   gone: { lines: ['gone1'], cooldown: 100, prio: 8 },
@@ -56,6 +58,8 @@ export class Narrator {
     for (const e of snap.events || []) {
       switch (e.t) {
         case 'dug': sounds.push('dig'); break;
+        case 'vein': sounds.push('vein'); break;
+        case 'artifact': sounds.push('relic'); break;
         case 'arrive': case 'leave': sounds.push('portal'); break;
         case 'loot': sounds.push('coins'); break;
         case 'levelup': sounds.push('levelup'); break;
@@ -98,7 +102,7 @@ export class Narrator {
     said.sort((a, b) => RULES[b].prio - RULES[a].prio);
     for (const kind of said) {
       const r = RULES[kind];
-      const gap = kind === 'firstDig' || kind === 'error' || kind === 'broke' ? 10 : NARRATOR_GAP;
+      const gap = kind === 'artifact' ? 0 : kind === 'firstDig' || kind === 'error' || kind === 'broke' ? 10 : NARRATOR_GAP;
       if (t - this.spokeAt < gap) break;
       if (this.last[kind] !== undefined && t - this.last[kind] < r.cooldown) continue;
       if (r.chance !== undefined && this.rand() >= r.chance) {

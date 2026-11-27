@@ -24,6 +24,14 @@ export const LINES = {
   welcome: { text: "I am the Dungeon. Let's get to work.", ph: "AY1 AE1 M DH AH0 D AH1 N JH AH0 N , L EH1 T S G EH1 T T UW0 W ER1 K" },
   firstDig: { text: "Ah. Digging. Finally.", ph: "AA1 , D IH1 G IH0 NG , F AY1 N AH0 L IY0" },
 
+  vein1: { text: "Gold. They can smell it, you know.", ph: "G OW1 L D , DH EY1 K AE1 N S M EH1 L IH0 T _ Y UW1 N OW1" },
+  vein2: { text: "Ah. Bait.", ph: "AA1 , B EY1 T" },
+
+  // Relics: uneasy, evasive. Never explain them.
+  artifact1: { text: "Hm. Put that back. No. Keep it. Whatever.", ph: "HH M , P UH1 T DH AE1 T B AE1 K , N OW1 _ K IY1 P IH0 T , W AH0 T EH1 V ER0" },
+  artifact2: { text: "That is... old. Never mind.", ph: "DH AE1 T IH1 Z , OW1 L D , N EH1 V ER0 M AY1 N D" },
+  artifact3: { text: "We don't talk about that one.", ph: "W IY1 D OW1 N T T AO1 K AH0 B AW1 T DH AE1 T W AH1 N" },
+
   arrive1: { text: "Ah. Fresh customers.", ph: "AA1 , F R EH1 SH K AH1 S T AH0 M ER0 Z" },
   arrive2: { text: "Another hero. Wonderful.", ph: "AH0 N AH1 DH ER0 HH IH1 R OW0 , W AH1 N D ER0 F AH0 L" },
   arrive3: { text: "Welcome, welcome. Mind the spikes.", ph: "W EH1 L K AH0 M _ W EH1 L K AH0 M , M AY1 N D DH AH0 S P AY1 K S" },

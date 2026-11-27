@@ -106,3 +106,20 @@ test('no line repeats twice in a row for the same event', () => {
     prev = l;
   }
 });
+
+test('a relic always gets a line and its sting, even right after another line', () => {
+  const n = new Narrator(1);
+  n.onSnap(snap(1));
+  const c = n.onSnap(snap(2, [{ t: 'death', hero: 1 }, { t: 'artifact', msg: 'a shard' }]));
+  assert.ok(RULES.artifact.lines.includes(c.lines[0]));
+  assert.ok(c.sounds.includes('relic'));
+  assert.ok(RULES.artifact.lines.includes(n.onSnap(snap(3, [{ t: 'artifact', msg: 'another' }])).lines[0]));
+});
+
+test('veins: a rumble of coins and, now and then, a line', () => {
+  const n = new Narrator(1);
+  n.onSnap(snap(1));
+  const c = noHeart(n.onSnap(snap(100, [{ t: 'vein', n: 40 }])));
+  assert.deepEqual(c.sounds, ['vein']);
+  assert.ok(RULES.vein.lines.includes(c.lines[0]));
+});
