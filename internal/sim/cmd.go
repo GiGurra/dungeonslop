@@ -31,7 +31,7 @@ func (w *World) apply(c Cmd) error {
 	case "dig", "undig":
 		n := 0
 		w.rect(c, func(t *Tile) {
-			if t.Kind == Rock && t.Mark != (c.T == "dig") {
+			if t.Kind.Diggable() && t.Mark != (c.T == "dig") {
 				t.Mark = c.T == "dig"
 				n++
 			}
@@ -44,6 +44,9 @@ func (w *World) apply(c Cmd) error {
 		r, ok := RoomByName(c.Room)
 		if !ok {
 			return fmt.Errorf("no room type %q", c.Room)
+		}
+		if !w.unlocked(r) {
+			return fmt.Errorf("the %s is not unlocked yet: dig deeper", c.Room)
 		}
 		var tiles []*Tile
 		w.rect(c, func(t *Tile) {
@@ -88,8 +91,8 @@ func (w *World) apply(c Cmd) error {
 		cost := def.Cost * t.Level
 		if t.Room == Treasure {
 			cost = def.Cost
-		} else if t.Level >= MaxLevel {
-			return errors.New("already at max level")
+		} else if t.Level >= w.RoomMaxLevel() {
+			return fmt.Errorf("level %d is the most this dungeon can hold: dig deeper", t.Level)
 		}
 		if cost > w.Mana {
 			return fmt.Errorf("not enough mana: %d needed", cost)

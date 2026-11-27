@@ -10,7 +10,12 @@ export const TOOLS = [
   { id: 'upgrade', label: 'Upgrade', key: '6', drag: false, hint: 'harder challenge / more gold' },
   { id: 'sell', label: 'Sell', key: '7', drag: true, hint: 'half the mana back' },
   { id: 'hand', label: 'Hand', key: '8', drag: false, hint: 'pick up a hero, put them down' },
+  { id: 'library', label: 'Library', key: '9', drag: true, cost: 150, hint: 'slow, safe study' },
+  { id: 'golem', label: 'Golem Forge', key: '0', drag: true, cost: 250, hint: 'a brutal, rewarding fight' },
 ];
+
+// locked reports whether a tool builds a room the dungeon hasn't unlocked (snapshot.locked).
+export const locked = (tool, snap) => !!snap?.locked?.includes(tool);
 
 const rect = (a, b) => ({ x0: a.x, y0: a.y, x1: b.x, y1: b.y });
 
@@ -25,6 +30,8 @@ export function commandFor(tool, a, b, store, heroAt) {
     case 'pen':
     case 'spikes':
     case 'treasure':
+    case 'library':
+    case 'golem':
       return { t: 'build', room: tool, ...rect(a, b) };
     case 'upgrade':
       return { t: 'upgrade', x: b.x, y: b.y };

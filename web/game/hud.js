@@ -2,7 +2,7 @@
 import { h, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { TOOLS } from './tools.js';
+import { TOOLS, locked } from './tools.js';
 
 const html = htm.bind(h);
 
@@ -21,6 +21,8 @@ export function describe(e, heroName) {
     case 'drop': return `You put ${n} down. "Rude."`;
     case 'resurrect': return `${n} is pulled back from the brink (-${e.n} mana). They'll remember.`;
     case 'gone': return `${n} is gone for good.`;
+    case 'vein': return `A gold vein! +${e.n} mana.`;
+    case 'artifact': return `The gremlins dug up something: ${e.msg}.`;
     case 'error': return e.msg;
   }
   return null;
@@ -44,6 +46,7 @@ function Hud({ store, ui }) {
       <span>Mana <b>${s.mana}</b></span>
       <span>Reputation ${s.rep} (${repWord})</span>
       <span>Visits ${s.stats.visits} · Deaths ${s.stats.deaths}</span>
+      <span title="dig deeper for relics: each one lets rooms go higher">Relics ${s.found.length} · rooms up to L${s.maxLevel}</span>
       <span>
         ${[0, 1, 2, 4].map((v) => html`<button class=${s.speed === v ? 'on' : ''} onClick=${() => ui.setSpeed(v)}>${v ? v + 'x' : '❚❚'}</button>`)}
       </span>
@@ -58,9 +61,16 @@ function Hud({ store, ui }) {
             : html`<span>L${x.lvl} ${x.state === 'gone' ? '☠' : `${x.hp}/${x.maxHp}`} ${x.state}</span>`}
         </div>`)}
     </div>
+    ${s.found.length > (ui.relicsSeen || 0) && html`
+      <div class="relic panel">
+        <b>${s.found[s.found.length - 1].name}</b>
+        <p>${s.found[s.found.length - 1].lore}</p>
+        ${s.found[s.found.length - 1].unlock && html`<p class="hint">Unlocked: ${s.found[s.found.length - 1].unlock}. Rooms now go up to level ${s.maxLevel}.</p>`}
+        <button onClick=${() => { ui.relicsSeen = s.found.length; ui.changed(); }}>Hmm.</button>
+      </div>`}
     ${lines.length > 0 && html`<div class="log panel">${lines.map((l) => html`<div class=${l.t}>${l.text}</div>`)}</div>`}
     <div class="tools">
-      ${TOOLS.map((t) => html`
+      ${TOOLS.filter((t) => !locked(t.id, s)).map((t) => html`
         <button class=${ui.tool === t.id ? 'on' : ''} title=${t.hint} onClick=${() => ui.setTool(t.id)}>
           ${t.key} ${t.label}${t.cost ? html`<small>${t.cost}</small>` : ''}
         </button>`)}

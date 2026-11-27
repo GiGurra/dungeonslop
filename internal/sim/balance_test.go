@@ -14,6 +14,12 @@ type keeper struct {
 func (k *keeper) act(w *World) {
 	if w.Tick == 0 {
 		w.Queue(Cmd{T: "dig", X0: 10, Y0: 14, X1: 17, Y1: 18}) // a hall west of the Heart's chamber
+		// A mine: a shaft down from the hall, a gallery across to each artifact (the
+		// bot cheats: it knows where they are).
+		for _, a := range findKind(w, Artifact) {
+			w.Queue(Cmd{T: "dig", X0: 12, Y0: 19, X1: 12, Y1: a.Y})
+			w.Queue(Cmd{T: "dig", X0: 12, Y0: a.Y, X1: a.X, Y1: a.Y})
+		}
 		return
 	}
 	if w.Tick%50 != 0 {
@@ -25,6 +31,7 @@ func (k *keeper) act(w *World) {
 			top = max(top, h.Level)
 		}
 	}
+	top = min(top, w.RoomMaxLevel())
 	// Keep a ladder: when no pen matches the strongest hero, upgrade the best pen below.
 	best, have := -1, false
 	for i, p := range k.pens {
@@ -79,14 +86,14 @@ func TestBalanceKeeper(t *testing.T) {
 	}
 	w := New(Config{Seed: 11})
 	k := &keeper{}
-	t.Log("  min   mana   rep  tier  heroes  top  visits  deaths  xp")
+	t.Log("  min   mana   rep  tier  heroes  top  visits  deaths     xp  found  maxlvl")
 	for minute := 0; minute <= 60; minute++ {
 		if minute%10 == 0 {
 			top := 0
 			for _, h := range w.Heroes {
 				top = max(top, h.Level)
 			}
-			t.Log(fmt.Sprintf("%5d %6d %5d %5d %7d %4d %7d %7d %4d", minute, w.Mana, w.Reputation, w.Tier(), w.heroesAlive(), top, w.Stats.Visits, w.Stats.Deaths, w.Stats.XPGiven))
+			t.Log(fmt.Sprintf("%5d %6d %5d %5d %7d %4d %7d %7d %6d %6d %7d", minute, w.Mana, w.Reputation, w.Tier(), w.heroesAlive(), top, w.Stats.Visits, w.Stats.Deaths, w.Stats.XPGiven, len(w.Found), w.RoomMaxLevel()))
 		}
 		for range 60 * TickHz {
 			k.act(w)
@@ -105,6 +112,9 @@ func TestBalanceKeeper(t *testing.T) {
 	}
 	if w.Reputation < StartReputation {
 		t.Errorf("reputation fell to %d", w.Reputation)
+	}
+	if len(w.Found) < 2 {
+		t.Errorf("only %d artifacts found in an hour", len(w.Found))
 	}
 	if w.heroesAlive() < 5 {
 		t.Errorf("only %d heroes after an hour", w.heroesAlive())

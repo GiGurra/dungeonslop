@@ -113,7 +113,7 @@ func (w *World) spawn() {
 		return
 	}
 	w.nextSpawn = w.Tick + SpawnInterval(w.Reputation)
-	if w.Reputation < 100 || w.heroesAlive() >= MaxHeroes {
+	if w.Reputation < 100 || w.heroesAlive() >= w.HeroCap() {
 		return
 	}
 	name := heroNames[w.nameCursor%len(heroNames)]

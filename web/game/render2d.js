@@ -3,7 +3,8 @@
 
 const COLORS = {
   bedrock: '#0b0807', rock: '#4a3a30', floor: '#8a6e52', heart: '#8a6e52', portal: '#8a6e52',
-  pen: '#6a4a7a', spikes: '#7a5a50', treasure: '#9a8040',
+  gold: '#6a5a28', artifact: '#4a3a50',
+  pen: '#6a4a7a', spikes: '#7a5a50', treasure: '#9a8040', library: '#3a5a6a', golem: '#5a5a5a',
 };
 
 // hash gives a stable 0..1 per tile (and salt), so speckle doesn't shimmer.

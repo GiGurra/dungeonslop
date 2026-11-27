@@ -8,17 +8,20 @@ const (
 	Pen               // a monster pen: a long fight
 	Spikes            // a spike corridor: quick and sharp
 	Treasure          // a treasure nook: gold that lures heroes in
+	Library           // safe, slow study: little harm, little XP
+	Golem             // a golem forge: a brutal, rewarding fight
 )
 
 // RoomDef is one room type's rules.
 type RoomDef struct {
-	Name  string
-	Cost  int // mana per tile to build; upgrading level L costs Cost*L
-	Ticks int // how long one attempt takes
-	Harm  int // percent of max HP an attempt costs a hero of the same level
-	XP    int // XP per room level for a hero of the same level
-	Gold  int // treasure: gold per build or upgrade
-	Burst int // percent of the harm dealt on the first tick (the rest spreads out)
+	Name   string
+	Cost   int    // mana per tile to build; upgrading level L costs Cost*L
+	Ticks  int    // how long one attempt takes
+	Harm   int    // percent of max HP an attempt costs a hero of the same level
+	XP     int    // XP per room level for a hero of the same level
+	Gold   int    // treasure: gold per build or upgrade
+	Burst  int    // percent of the harm dealt on the first tick (the rest spreads out)
+	Unlock string // non-empty: needs the artifact that unlocks this (deep.go)
 }
 
 // Rooms are the room types, indexed by RoomType.
@@ -27,6 +30,8 @@ var Rooms = [...]RoomDef{
 	Pen:      {Name: "pen", Cost: 100, Ticks: 30, Harm: 40, XP: 12},
 	Spikes:   {Name: "spikes", Cost: 50, Ticks: 10, Harm: 35, XP: 8, Burst: 60},
 	Treasure: {Name: "treasure", Cost: 80, Ticks: 5, Gold: 3},
+	Library:  {Name: "library", Cost: 150, Ticks: 50, Harm: 8, XP: 7, Unlock: "library"},
+	Golem:    {Name: "golem", Cost: 250, Ticks: 40, Harm: 55, XP: 22, Unlock: "golem"},
 }
 
 // RoomByName returns the room type called name.
@@ -40,7 +45,7 @@ func RoomByName(name string) (RoomType, bool) {
 }
 
 // isChallenge reports whether a room is something heroes fight (and learn from).
-func (r RoomType) isChallenge() bool { return r == Pen || r == Spikes }
+func (r RoomType) isChallenge() bool { return r != NoRoom && r != Treasure }
 
 // AttemptXP is what completing a challenge of level p (of room r) gives a hero of
 // level l: too easy is boring, a stretch pays extra.

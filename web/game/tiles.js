@@ -1,8 +1,8 @@
 // The tile wire format (sim.Tile.Code): kind + room*8 + level*64 + mark*1024.
 // The name lists mirror internal/sim (kindNames, Rooms); TestJSMirrorsSim pins them.
 
-export const KINDS = ['bedrock', 'rock', 'floor', 'heart', 'portal'];
-export const ROOMS = ['none', 'pen', 'spikes', 'treasure'];
+export const KINDS = ['bedrock', 'rock', 'floor', 'heart', 'portal', 'gold', 'artifact'];
+export const ROOMS = ['none', 'pen', 'spikes', 'treasure', 'library', 'golem'];
 
 export function decode(code) {
   return {

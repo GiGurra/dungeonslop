@@ -1,11 +1,11 @@
-{"name": "hero-balks", "seed": 1,
+{"name": "hero-balks", "seed": 3,
  "steps": [
   {"at": 0, "cmd": {"t": "build", "x0": 20, "y0": 13, "x1": 20, "y1": 13, "room": "spikes"}},
-  {"at": 1, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
-  {"at": 2, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
-  {"at": 3, "cmd": {"t": "upgrade", "x": 20, "y": 13}}],
+  {"at": 1, "cmd": {"t": "upgrade", "x": 20, "y": 13}}],
  "expect": [
-  {"at": 400, "path": "stats.deaths", "eq": 0},
-  {"at": 400, "path": "stats.completions", "eq": 0},
-  {"at": 400, "path": "heroes[state=dead].#", "eq": 0}
+  {"at": 2, "path": "tile.20.13.level", "eq": 2},
+  {"at": 60, "path": "heroes.0.reach", "eq": 1},
+  {"at": 250, "path": "heroes.0.xp", "eq": 0},
+  {"at": 400, "path": "heroes.0.state", "eq": "town"},
+  {"at": 250, "path": "stats.deaths", "eq": 0}
  ]}

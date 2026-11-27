@@ -27,7 +27,10 @@ func TestJSMirrorsSim(t *testing.T) {
 		return out
 	}
 	kinds := list("KINDS")
-	for k := sim.Bedrock; k <= sim.Portal; k++ {
+	if len(kinds) != int(sim.Artifact)+1 {
+		t.Errorf("KINDS %v: the sim has %d kinds", kinds, sim.Artifact+1)
+	}
+	for k := sim.Bedrock; k <= sim.Artifact; k++ {
 		if int(k) >= len(kinds) || kinds[k] != k.String() {
 			t.Errorf("KINDS[%d] = %v, want %q", k, kinds, k.String())
 		}

@@ -3,7 +3,6 @@
   {"at": 0, "cmd": {"t": "build", "x0": 20, "y0": 13, "x1": 20, "y1": 13, "room": "spikes"}},
   {"at": 1, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
   {"at": 2, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
-  {"at": 3, "cmd": {"t": "upgrade", "x": 20, "y": 13}},
   {"at": 55, "cmd": {"t": "pickup", "id": 5}},
   {"at": 56, "cmd": {"t": "drop", "x": 20, "y": 13}},
   {"at": 100, "cmd": {"t": "resurrect", "id": 5}}],

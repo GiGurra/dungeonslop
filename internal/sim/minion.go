@@ -8,7 +8,11 @@ type Minion struct {
 	State  MinionState
 
 	searched int // TilesVer+1 of its last fruitless search (0: never searched)
+	wait     int // ticks to sulk before looking for work again (after it couldn't afford a dig)
 }
+
+// ManaWait is how long a minion waits after a dig it couldn't afford.
+const ManaWait = 20
 
 // MinionState is what a minion is doing.
 type MinionState uint8
@@ -38,12 +42,16 @@ func (w *World) claimed(i int, by *Minion) bool {
 func (w *World) stepMinion(m *Minion) {
 	if m.State != MinionIdle {
 		t := &w.Tiles[m.Target]
-		if t.Kind != Rock || !t.Mark {
+		if !t.Kind.Diggable() || !t.Mark {
 			m.State, m.Path = MinionIdle, nil // unmarked or dug by someone else
 		}
 	}
 	switch m.State {
 	case MinionIdle:
+		if m.wait > 0 {
+			m.wait--
+			return
+		}
 		w.findDig(m)
 	case MinionWalking:
 		if m.walk(MinionSpeed) {
@@ -52,13 +60,20 @@ func (w *World) stepMinion(m *Minion) {
 	case MinionDigging:
 		t := &w.Tiles[m.Target]
 		if t.Dig == 0 {
-			t.Dig = DigTicks
+			d := DepthOf(m.Target / w.W)
+			if cost := DigCostAt(d); cost > w.Mana {
+				m.State, m.Path = MinionIdle, nil // can't afford it; wait for mana
+				m.searched = 0
+				m.wait = ManaWait
+				return
+			} else {
+				w.Mana -= cost
+			}
+			t.Dig = DigTicksAt(d)
 		}
 		t.Dig--
 		if t.Dig == 0 {
-			*t = Tile{Kind: Floor}
-			w.changed()
-			w.emit(Event{T: "dug", X: m.Target % w.W, Y: m.Target / w.W})
+			w.dug(m.Target)
 			m.State = MinionIdle
 		}
 	}
@@ -78,7 +93,7 @@ func (w *World) findDig(m *Minion) {
 				continue
 			}
 			n := w.idx(nx, ny)
-			if t := w.Tiles[n]; t.Kind != Rock || !t.Mark || w.claimed(n, m) {
+			if t := w.Tiles[n]; !t.Kind.Diggable() || !t.Mark || w.claimed(n, m) {
 				continue
 			}
 			m.Target, m.State = n, MinionWalking

@@ -17,19 +17,24 @@ const Unit = 1000
 type Kind uint8
 
 const (
-	Bedrock Kind = iota // the edge of the world: never dug
-	Rock                // diggable
-	Floor               // dug out: walkable, buildable
-	Heart               // the Dungeon Heart: walkable, not buildable
-	Portal              // where heroes arrive and leave: walkable, not buildable
+	Bedrock  Kind = iota // the edge of the world: never dug
+	Rock                 // diggable
+	Floor                // dug out: walkable, buildable
+	Heart                // the Dungeon Heart: walkable, not buildable
+	Portal               // where heroes arrive and leave: walkable, not buildable
+	GoldVein             // rock with gold in it: mana when dug
+	Artifact             // rock with something in it (deep.go)
 )
 
-var kindNames = [...]string{"bedrock", "rock", "floor", "heart", "portal"}
+var kindNames = [...]string{"bedrock", "rock", "floor", "heart", "portal", "gold", "artifact"}
 
 func (k Kind) String() string { return kindNames[k] }
 
 // Walkable reports whether heroes and minions can stand on the kind.
-func (k Kind) Walkable() bool { return k >= Floor }
+func (k Kind) Walkable() bool { return k == Floor || k == Heart || k == Portal }
+
+// Diggable reports whether minions can dig the kind out.
+func (k Kind) Diggable() bool { return k == Rock || k == GoldVein || k == Artifact }
 
 // Tile is one cell of the grid.
 type Tile struct {
@@ -39,6 +44,7 @@ type Tile struct {
 	Mark  bool // marked for digging
 	Dig   int  // dig work left (ticks) once a minion started on it; 0 = untouched
 	Gold  int  // treasure left (treasure rooms)
+	Art   int  // the artifact buried here: index into Artifacts + 1 (0: none)
 }
 
 // Code packs the tile for the wire: kind + room*8 + level*64 + mark*1024.
@@ -78,7 +84,8 @@ type World struct {
 	Minions []*Minion
 	Hand    Hand
 
-	TilesVer int // bumps on every tile change (the server resends tiles on a change)
+	TilesVer int   // bumps on every tile change (the server resends tiles on a change)
+	Found    []int // artifacts dug up, in order (indices into Artifacts)
 
 	nextID     int
 	nextSpawn  int
@@ -114,7 +121,7 @@ const (
 // New makes the base map: bedrock edge, rock, a portal at the top, a tunnel down to
 // the Heart's chamber.
 func New(cfg Config) *World {
-	w := &World{W: 40, H: 40, Rng: rng.New(cfg.Seed), Mana: StartMana, Reputation: StartReputation}
+	w := &World{W: 40, H: 92, Rng: rng.New(cfg.Seed), Mana: StartMana, Reputation: StartReputation}
 	w.Tiles = make([]Tile, w.W*w.H)
 	for y := range w.H {
 		for x := range w.W {
@@ -141,6 +148,8 @@ func New(cfg Config) *World {
 		p := P{18 + 4*(i%2), 14 + 4*(i/2)}
 		w.Minions = append(w.Minions, &Minion{ID: w.newID(), X: center(p.X), Y: center(p.Y)})
 	}
+	mapRng := rng.New(cfg.Seed ^ 0x9e3779b9) // its own stream: map changes don't reshuffle the heroes
+	w.bury(&mapRng)
 	w.nextSpawn = FirstSpawnTick
 	return w
 }

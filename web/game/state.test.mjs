@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, TICK_MS } from './state.js';
 import { decode } from './tiles.js';
-import { commandFor } from './tools.js';
+import { commandFor, locked } from './tools.js';
 
 const snap = (tick, x, extra = {}) => ({
   tick, w: 2, h: 1, hand: 0, heroes: [{ id: 5, x, y: 500 }], minions: [], events: [], ...extra,
@@ -38,6 +38,9 @@ test('tool commands', () => {
   assert.deepEqual(commandFor('pen', a, b, s, () => 0), { t: 'build', room: 'pen', x0: 1, y0: 2, x1: 3, y1: 4 });
   assert.deepEqual(commandFor('dig', a, b, s, () => 0), { t: 'dig', x0: 1, y0: 2, x1: 3, y1: 4 });
   assert.deepEqual(commandFor('upgrade', a, b, s, () => 0), { t: 'upgrade', x: 3, y: 4 });
+  assert.deepEqual(commandFor('golem', a, b, s, () => 0), { t: 'build', room: 'golem', x0: 1, y0: 2, x1: 3, y1: 4 });
+  assert.equal(locked('golem', { locked: ['library', 'golem'] }), true);
+  assert.equal(locked('pen', { locked: ['library', 'golem'] }), false);
   assert.deepEqual(commandFor('hand', a, b, s, () => 5), { t: 'pickup', id: 5 });
   assert.equal(commandFor('hand', a, b, s, () => 0), null);
   s.cur.hand = 5;
