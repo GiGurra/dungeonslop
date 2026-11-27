@@ -46,6 +46,8 @@ import (
 //	  {"clickAt": [640, 360]},               a real click at viewport px
 //	  {"drag": [[23, 16], [25, 16]]},        a real left-button drag from tile to tile (centers)
 //	  {"drag": [[20, 16], [22, 16]], "button": "right"}   ... with another button (pan)
+//	  {"drag": [[20, 16], [22, 16]], "held": true}   ... the button stays down (mid-drag state)
+//	  {"release": true},                     releases a held drag where it ended
 //	  {"wheel": [20, 16, -120]},             a real wheel event over a tile (deltaY < 0: zoom in)
 //	  {"clickTile": [21, 16]},               a real click on a tile's center
 //	  {"clickHero": 5},                      move onto unit 5 (a hero or a gremlin) where it is drawn, then click
@@ -79,6 +81,8 @@ type Step struct {
 	ClickAt   []float64   `json:"clickAt,omitempty"`
 	Drag      [][]float64 `json:"drag,omitempty"`
 	Button    string      `json:"button,omitempty"` // with drag, clickTile, clickHero: left (default), right, middle
+	Held      bool        `json:"held,omitempty"`   // with drag: don't release (a later release step does)
+	Release   bool        `json:"release,omitempty"`
 	Wheel     []float64   `json:"wheel,omitempty"`
 	ClickTile []float64   `json:"clickTile,omitempty"`
 	ClickHero int         `json:"clickHero,omitempty"`
@@ -103,6 +107,7 @@ func (s Step) actions() []string {
 	add(s.Click != "", "click")
 	add(s.ClickAt != nil, "clickAt")
 	add(s.Drag != nil, "drag")
+	add(s.Release, "release")
 	add(s.Wheel != nil, "wheel")
 	add(s.ClickTile != nil, "clickTile")
 	add(s.ClickHero != 0, "clickHero")
@@ -128,6 +133,8 @@ func (sc Scenario) validate() error {
 			return fmt.Errorf("step %d: at goes with click, as [fx, fy]", i+1)
 		case s.Max != 0 && s.Until == nil:
 			return fmt.Errorf("step %d: max goes with until", i+1)
+		case s.Held && s.Drag == nil:
+			return fmt.Errorf("step %d: held goes with drag", i+1)
 		case s.Hold != 0 && s.Key == "":
 			return fmt.Errorf("step %d: hold goes with key", i+1)
 		case s.Button != "" && s.Drag == nil && s.ClickTile == nil && s.ClickHero == 0:
@@ -286,6 +293,13 @@ type run struct {
 	shot []string // PNGs written (relative to *outDir)
 	// The registry as the page reports it: every action, and those done so far.
 	all, done []string
+	held      *heldDrag // a drag whose button is still down (drag with held)
+}
+
+// heldDrag is where a held drag ended, and its button.
+type heldDrag struct {
+	at     [2]float64
+	button string
 }
 
 func runScenario(b *browser, name string, reg *registry) ([]string, error) {
@@ -439,11 +453,22 @@ func (r *run) step(s Step) error {
 			at   [2]float64
 			down bool
 		}{{"mouseMoved", a, false}, {"mousePressed", a, true}, {"mouseMoved", z, true}, {"mouseReleased", z, false}} {
+			if e.typ == "mouseReleased" && s.Held {
+				r.held = &heldDrag{z, s.Button}
+				break
+			}
 			if err := p.mouseButton(e.typ, e.at[0], e.at[1], e.down, s.Button); err != nil {
 				return err
 			}
 		}
 		return nil
+	case s.Release:
+		if r.held == nil {
+			return errors.New("release: no held drag")
+		}
+		h := r.held
+		r.held = nil
+		return p.mouseButton("mouseReleased", h.at[0], h.at[1], false, h.button)
 	case s.Wheel != nil:
 		at, err := r.screen(s.Wheel[:2])
 		if err != nil {

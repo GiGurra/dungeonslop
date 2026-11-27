@@ -8,13 +8,14 @@ import { TICK_MS } from './state.js';
 import { actionList, BOUND_KEYS, keyName } from './actions.js';
 import { edgeDir } from '../engine/camera.js';
 import { openTab } from './buildcards.js';
+import { dragPlan, planState } from './buildpreview.js';
 
 // stateOf is what assertions read: the latest snapshot, its tiles decoded (tile x,y at
 // tiles[y*w+x]), and the client's own state (tool, camera, the hand's hero, the build menu's open tab).
 export function stateOf(store, ui, cam, audio) {
   const s = store.cur;
   if (!s) return null;
-  return { ...s, tiles: store.tiles, ui: { tool: ui.tool, hover: ui.hover, cursor: ui.cursor, relicsSeen: ui.relicsSeen || 0, menu: openTab(ui), help: !!ui.help }, cam: { ...cam }, audio: audio?.() || null };
+  return { ...s, tiles: store.tiles, ui: { tool: ui.tool, hover: ui.hover, cursor: ui.cursor, relicsSeen: ui.relicsSeen || 0, menu: openTab(ui), help: !!ui.help, plan: planState(dragPlan(store, ui)) }, cam: { ...cam }, audio: audio?.() || null };
 }
 
 // tilePoint: see tileScreen. toScreen maps tiles to viewport px; pickTile maps

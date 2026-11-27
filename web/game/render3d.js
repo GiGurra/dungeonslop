@@ -4,13 +4,14 @@
 // by game/scene.js; this file owns the GL, the camera and picking.
 import { prelude } from '../gen/glsl/index.js';
 import { MAX_LIGHTS } from '../gen/glsl/torchlight.js';
-import { TILE_GLSL } from '../assets/materials.js';
+import { TILE_GLSL, MAT } from '../assets/materials.js';
 import { gridMesh, STRIDE } from '../engine/gridmesh.js';
 import { unitCube, BOX_FLOATS } from '../engine/boxes.js';
 import { program, attribs } from '../engine/glutil.js';
 import * as C from '../engine/camera.js';
 import { project } from '../engine/math.js';
 import { rayGrid, rayCapsule } from '../engine/gridpick.js';
+import { dragPlan, planMode, PLAN_COLORS } from './buildpreview.js';
 import { cellsOf, meshKey, decor, dynamic, effectsOf, effects, solid, WALL } from './scene.js';
 
 const TILE_VS = `#version 300 es
@@ -34,6 +35,8 @@ const TILE_FS = `${prelude()}
 in vec3 vWorld; in vec3 vNrm; in float vAo; flat in vec2 vCell; flat in int vMat; flat in vec3 vAttr;
 uniform vec4 uSel; // tile rect x0, z0, x1, z1 (inclusive); x0 > x1: none
 uniform vec3 uSelCol;
+uniform float uPlan; // a room drag (buildpreview.js planMode): 0 none, 1 affordable, 2 too dear
+uniform vec2 uHeart; // the Heart's tile: the rest of its dais (scene.js onDais) is plain floor
 out vec4 outCol;
 float gEmit;
 ${TILE_GLSL}
@@ -45,6 +48,19 @@ void main(){
   vec3 c = finish(col, vWorld, n, vAo, gEmit);
   if (vCell.x >= uSel.x && vCell.x <= uSel.z && vCell.y >= uSel.y && vCell.y <= uSel.w) {
     vec2 q = vWorld.xz;
+    if (uPlan > 0.5) {
+      // Floor that takes the room: tinted (too dear: red and hatched, not just red).
+      // Anything else under the drag: greyed out with an X on top.
+      if (vMat == ${MAT.floor} || (vMat == ${MAT.heart} && vCell != uHeart)) {
+        float hatch = uPlan > 1.5 ? step(0.5, fract((q.x + q.y) * 3.0)) : 0.0;
+        c = mix(c, uSelCol, 0.3 + 0.35 * hatch);
+      } else {
+        c = mix(c, vec3(0.22), 0.55);
+        vec2 f = fract(q);
+        float x = min(abs(f.x - f.y), abs(f.x + f.y - 1.0));
+        c = mix(c, vec3(0.7), (n.y > 0.5 ? 0.8 : 0.0) * (1.0 - smoothstep(0.03, 0.06, x)));
+      }
+    }
     float edge = 0.0;
     if (n.y > 0.5) {
       vec2 lo = uSel.xy, hi = uSel.zw + 1.0;
@@ -264,7 +280,10 @@ export class Render3D {
       const [a, b] = sel;
       gl.uniform4f(tp.u('uSel'), Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
     } else gl.uniform4f(tp.u('uSel'), 1, 1, 0, 0);
-    gl.uniform3fv(tp.u('uSelCol'), ui.tool === 'sell' || ui.tool === 'undig' ? [1, 0.4, 0.3] : [1, 0.85, 0.4]);
+    const mode = planMode(dragPlan(store, ui));
+    gl.uniform1f(tp.u('uPlan'), mode);
+    gl.uniform2f(tp.u('uHeart'), s.heart.x, s.heart.y);
+    gl.uniform3fv(tp.u('uSelCol'), mode ? PLAN_COLORS[mode] : ui.tool === 'sell' ? [1, 0.4, 0.3] : [1, 0.85, 0.4]);
     gl.bindVertexArray(this.tileVao);
     gl.drawElements(gl.TRIANGLES, this.tileCount, gl.UNSIGNED_INT, 0);
     // Boxes

@@ -5,6 +5,8 @@ import { Render2D } from './render2d.js';
 import { Render3D } from './render3d.js';
 import { mountHud } from './hud.js';
 import { createTip } from './herotip.js';
+import { createCostTag } from './costtag.js';
+import { dragPlan } from './buildpreview.js';
 import { Minimap } from './minimap.js';
 import { edgeDir } from '../engine/camera.js';
 import { mountAudio } from './audio.js';
@@ -176,6 +178,7 @@ function frame(t) {
   if (ui.hover !== shownHover) { shownHover = ui.hover; ui.changed(); } // the hero list marks them
   const r = canvas.getBoundingClientRect();
   tip(ui.hover && !panning ? ui.hover : 0, store, r.left + (lastMouse?.[0] || 0), r.top + (lastMouse?.[1] || 0));
+  costTag(panning ? null : dragPlan(store, ui), r.left + (lastMouse?.[0] || 0), r.top + (lastMouse?.[1] || 0));
   if (!window.__dsNoDraw) view.draw(store, now, ui); // cmd/sim pages draw only when asked (__ds.draw)
   minimap.draw(store, now, view.footprint());
   requestAnimationFrame(frame);
@@ -183,6 +186,7 @@ function frame(t) {
 
 mountHud(document.getElementById('hud'), store, ui);
 const tip = createTip(document.body);
+const costTag = createCostTag(document.body);
 const minimap = new Minimap(document.body, (x, y) => view.focus(x, y));
 let shownHover = 0;
 mountAudio({ store, ui });

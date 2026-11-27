@@ -1,5 +1,8 @@
 // A flat top-down debug view on canvas 2D: the first renderer, until the WebGL one.
 // Everything is drawn from code (colours, a seeded per-tile speckle): no images.
+import { dragPlan, planMode, PLAN_COLORS } from './buildpreview.js';
+
+const rgb = ([r, g, b], a = 1) => `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`;
 
 const COLORS = {
   bedrock: '#0b0807', rock: '#4a3a30', floor: '#8a6e52', heart: '#8a6e52', portal: '#8a6e52',
@@ -122,9 +125,11 @@ export class Render2D {
       const p = store.pos('heroes', h.id, now);
       this.hero(h, p, h.id === ui.hover);
     }
+    const plan = dragPlan(store, ui);
+    if (plan) this.plan(plan, k);
     if (ui.drag) {
       const { a, b } = ui.drag;
-      ctx.strokeStyle = '#ffe080';
+      ctx.strokeStyle = plan ? rgb(PLAN_COLORS[planMode(plan)]) : '#ffe080';
       ctx.lineWidth = 2 / k;
       ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x) + 1, Math.abs(a.y - b.y) + 1);
     } else if (ui.cursor) {
@@ -137,6 +142,40 @@ export class Render2D {
       const wob = Math.sin(now / 120) * 0.08;
       if (h) this.hero(h, { x: ui.cursorF.x + wob, y: ui.cursorF.y - 0.3 }, true);
     }
+  }
+
+  // plan tints a room drag (buildpreview.js): floor that takes it blue, or red and
+  // hatched when too dear; anything else greyed with an X.
+  plan(plan, k) {
+    const { ctx } = this;
+    const mode = planMode(plan);
+    ctx.save();
+    for (const t of plan.tiles) {
+      if (t.ok) {
+        ctx.fillStyle = rgb(PLAN_COLORS[mode], 0.35);
+        ctx.fillRect(t.x, t.y, 1, 1);
+        if (mode === 2) {
+          ctx.beginPath();
+          ctx.rect(t.x, t.y, 1, 1);
+          ctx.clip();
+          ctx.strokeStyle = rgb(PLAN_COLORS[mode], 0.8);
+          ctx.lineWidth = 0.08;
+          for (let i = -1; i <= 1; i += 0.33) { ctx.beginPath(); ctx.moveTo(t.x + i, t.y + 1); ctx.lineTo(t.x + i + 1, t.y); ctx.stroke(); }
+          ctx.restore();
+          ctx.save();
+        }
+      } else {
+        ctx.fillStyle = 'rgba(40,40,40,0.55)';
+        ctx.fillRect(t.x, t.y, 1, 1);
+        ctx.strokeStyle = 'rgba(200,200,200,0.7)';
+        ctx.lineWidth = 2 / k;
+        ctx.beginPath();
+        ctx.moveTo(t.x + 0.25, t.y + 0.25); ctx.lineTo(t.x + 0.75, t.y + 0.75);
+        ctx.moveTo(t.x + 0.75, t.y + 0.25); ctx.lineTo(t.x + 0.25, t.y + 0.75);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   tile(t, x, y, now) {

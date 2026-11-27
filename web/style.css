@@ -118,3 +118,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .buildmenu .handslot .hero { color: #ffd890; }
 .buildmenu .handslot .next { color: var(--dim); margin-top: 2px; }
 .buildmenu .handslot .dim { color: var(--dim); }
+
+/* The drag-build cost label by the cursor (costtag.js). */
+.costtag { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 5; display: flex; gap: 8px; align-items: baseline;
+  font-size: 12px; padding: 4px 8px; white-space: nowrap; }
+.costtag b { color: var(--mana); }
+.costtag.ok { border-color: #4a7ab0; }
+.costtag.poor { border-color: var(--bad); background: rgba(60, 14, 14, 0.92); }
+.costtag.poor s { color: var(--bad); text-decoration-thickness: 2px; }
+.costtag em { font-style: normal; font-weight: bold; color: var(--bad); }
+.costtag.none em { color: var(--dim); font-weight: normal; }
