@@ -125,7 +125,7 @@ function frame(t) {
     ui.cursor = k?.t || null; ui.cursorF = k?.f || null; ui.cursorP = k?.p || null; ui.hover = k?.hero || 0;
     if (ui.drag && k?.t) ui.drag.b = k.t;
   }
-  view.draw(store, now, ui);
+  if (!window.__dsNoDraw) view.draw(store, now, ui); // cmd/sim pages draw only when asked (__ds.draw)
   requestAnimationFrame(frame);
 }
 

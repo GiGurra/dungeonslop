@@ -134,6 +134,10 @@ func (sc Scenario) validate() error {
 //go:embed vclock.js
 var vclockJS string
 
+// noDrawJS: the pages' frames skip the GPU draw (software GL costs whole cores a
+// frame); a snapshot draws one (__ds.draw). No assertion reads pixels.
+const noDrawJS = "window.__dsNoDraw = true;"
+
 var (
 	dir     = flag.String("scenarios", "sim/scenarios", "scenario directory")
 	outDir  = flag.String("out", "out/snapshots", "output directory")
@@ -253,7 +257,7 @@ func runScenario(b *browser, name string) ([]string, error) {
 		return nil, err
 	}
 	defer stop()
-	p, err := b.newPage(url, *width, *height, pageInit{scripts: []string{vclockJS}})
+	p, err := b.newPage(url, *width, *height, pageInit{scripts: []string{vclockJS, noDrawJS}})
 	if err != nil {
 		return nil, err
 	}
