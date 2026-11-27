@@ -1,8 +1,6 @@
 // The controls help (the HUD's '?' panel): what every mouse button and key does.
 // Pure data (help.test.mjs checks it covers every tool key and bound key).
-import { TOOLS } from './tools.js';
-
-const toolKeys = () => TOOLS.map((t) => t.key).sort((a, b) => (a === '0') - (b === '0') || a.localeCompare(b)).join('/');
+import { SLOT_KEYS } from './buildcards.js';
 
 // HELP: sections of [keys, what] rows.
 export function helpRows() {
@@ -22,8 +20,9 @@ export function helpRows() {
       ['W A S D / arrows', 'move the camera'],
       ['Q / E', 'rotate'],
       ['Home', 'reset the camera'],
-      [toolKeys(), 'pick a tool (1: the Hand)'],
-      ['Escape', 'back to the Hand'],
+      ['B / Shift+B', 'build menu: next tab (Rooms, Traps, Actions, closed) / back'],
+      [`${SLOT_KEYS[0]}-${SLOT_KEYS[8]}, ${SLOT_KEYS[9]}`, 'the open tab\'s card at that place (shown on the card)'],
+      ['Escape', 'back to the Hand (closing the menu does too)'],
       ['Space', 'pause / play'],
       ['M', 'mute'],
     ]],

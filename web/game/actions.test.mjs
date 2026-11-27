@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs';
 import { actionList, BOUND_KEYS, keyName, CONTROLS } from './actions.js';
 import { TOOLS } from './tools.js';
 
-test('actionList: unique ids, every tool three ways, every bound key once', () => {
+test('actionList: unique ids, every tool used and from the menu, B and the number keys, every bound key once', () => {
   const all = actionList();
   assert.equal(new Set(all).size, all.length);
-  for (const t of TOOLS) for (const id of [`use:${t.id}`, `toolbar:${t.id}`, `key:${t.key}`]) assert.ok(all.includes(id), id);
+  for (const t of TOOLS) for (const id of [`use:${t.id}`, `toolbar:${t.id}`]) assert.ok(all.includes(id), id);
+  for (const k of ['b', '1', '5', '9', '0']) assert.ok(all.includes(`key:${k}`), k);
   assert.equal(new Set(BOUND_KEYS.map(keyName)).size, BOUND_KEYS.length, 'a key bound twice');
 });
 

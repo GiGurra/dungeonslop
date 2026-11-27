@@ -15,12 +15,36 @@ const TRAPS = ['spikes'];
 // tabOf: the tab a tool's card is under (anything not a room or trap is an action).
 export const tabOf = (id) => (ROOMS.includes(id) ? 'rooms' : TRAPS.includes(id) ? 'traps' : 'actions');
 
-// openTab: the tab shown. It follows the tool (picking one by key opens its tab) until
-// the player opens another tab by hand (ui.menuTab, picked while ui.menuTabTool was
-// the tool); picking a tool again then wins.
-export function openTab(ui) {
-  if (ui.menuTab && ui.menuTabTool === ui.tool) return ui.menuTab;
-  return tabOf(ui.tool);
+// openTab: the tab shown, or 'closed' (the panel folded to its tab strip). The player
+// picks it (a tab click, or B: cycleTab); it starts on Rooms.
+export const openTab = (ui) => ui.menuTab || 'rooms';
+
+// CYCLE: what B steps through (Shift+B backwards).
+export const CYCLE = [...TABS.map((t) => t.id), 'closed'];
+export function cycleTab(tab, back = false) {
+  const i = CYCLE.indexOf(tab);
+  return CYCLE[(i + (back ? CYCLE.length - 1 : 1)) % CYCLE.length];
+}
+
+// SLOT_KEYS: the number keys, by card position (1 is the first card, 0 the tenth).
+export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+export const MENU_KEY = 'b';
+
+// menuKey: what a key does to the menu: {tab, tool} to set (either may be absent), or
+// null when the key is not the menu's. B cycles the tabs (closing the menu puts the
+// Hand back); a number picks the open tab's card at that position (a locked '???' card
+// holds its place but does nothing; with the menu closed numbers do nothing).
+export function menuKey(key, shift, ui, tools, snap) {
+  if (key.toLowerCase() === MENU_KEY) {
+    const tab = cycleTab(openTab(ui), shift);
+    return tab === 'closed' ? { tab, tool: 'hand' } : { tab };
+  }
+  const i = SLOT_KEYS.indexOf(key);
+  if (i < 0) return null;
+  const tab = openTab(ui);
+  if (tab === 'closed') return {};
+  const c = cards(tools, snap, ui, tab)[i];
+  return c && !c.locked ? { tool: c.id } : {};
 }
 
 // roomDef: the sim's table row for a tool's room (snapshot.rooms), if it builds one.
@@ -41,9 +65,9 @@ export function cardState(tool, snap, ui) {
   };
 }
 
-// cards: the open tab's cards, in TOOLS order.
+// cards: the open tab's cards, in TOOLS order, each with its number key (slotKey).
 export function cards(tools, snap, ui, tab = openTab(ui)) {
-  return tools.filter((t) => tabOf(t.id) === tab).map((t) => ({ tool: t, ...cardState(t, snap, ui) }));
+  return tools.filter((t) => tabOf(t.id) === tab).map((t, i) => ({ tool: t, slotKey: SLOT_KEYS[i] || '', ...cardState(t, snap, ui) }));
 }
 
 // slots: how many card slots the panel has (the fullest tab's count); the rest of a
@@ -53,7 +77,7 @@ export const slots = (tools) => Math.max(...TABS.map((t) => tools.filter((x) => 
 const secs = (ticks) => `${+(ticks / 10).toFixed(1)} s`;
 
 // cardInfo: the hover card for a tool: {title, hint, stats: [[label, value]], note}.
-export function cardInfo(tool, snap) {
+export function cardInfo(tool, snap, slotKey = '') {
   const st = cardState(tool, snap, {});
   if (st.locked) return { title: '???', hint: 'Something sleeps in the deep rock.', stats: [], note: 'Dig deeper: a relic will reveal it.' };
   const room = roomDef(tool.id, snap);
@@ -66,7 +90,7 @@ export function cardInfo(tool, snap) {
     stats.push(['XP', `${room.xp} per room level`]);
   }
   if (st.maxLevel || tool.id === 'upgrade') stats.push(['max level', `L${max}`]);
-  stats.push(['key', tool.key]);
+  if (slotKey) stats.push(['key', slotKey]);
   let note = '';
   if (st.cost && !st.affordable) note = `You have ${snap?.mana ?? 0} mana: not enough.`;
   else if (tool.id === 'upgrade') note = 'Click a room: one level up. Relics raise the max.';

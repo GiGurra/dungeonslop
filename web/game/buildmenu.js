@@ -20,18 +20,18 @@ export function BuildMenu({ store, ui, hover = null }) { // hover: a card shown 
   const [hov, setHov] = useState(hover); // {id, x}: the card under the mouse, its center
   const s = store.cur;
   const tab = openTab(ui);
-  const list = cards(TOOLS, s, ui, tab);
+  const list = tab === 'closed' ? [] : cards(TOOLS, s, ui, tab);
   const enter = (id) => (ev) => {
     const el = ev.currentTarget;
     setHov({ id, x: el.offsetLeft + el.offsetWidth / 2 });
   };
   const leave = () => setHov(null);
-  const hovTool = hov && list.find((c) => c.id === hov.id)?.tool;
-  const info = hovTool && cardInfo(hovTool, s);
-  const pickTab = (id) => { ui.menuTab = id; ui.menuTabTool = ui.tool; setHov(null); ui.changed(); };
+  const hovCard = hov && list.find((c) => c.id === hov.id);
+  const info = hovCard && cardInfo(hovCard.tool, s, hovCard.slotKey);
+  const pickTab = (id) => { ui.menuTab = id; setHov(null); ui.changed(); };
   const held = heldSummary(store);
   return html`
-    <div class="buildmenu">
+    <div class=${'buildmenu' + (tab === 'closed' ? ' closed' : '')}>
       <${HandSlot} held=${held} />
       ${info && html`
         <div class="cardtip panel" style=${{ left: `${hov.x}px` }}>
@@ -43,11 +43,13 @@ export function BuildMenu({ store, ui, hover = null }) { // hover: a card shown 
       <div class="tabs">
         ${TABS.map((t) => html`
           <button class=${tab === t.id ? 'on' : ''} data-action=${`tab:${t.id}`} onClick=${() => pickTab(t.id)}>${t.label}</button>`)}
+        <span class="bhint" title="B: next tab, then closed (Shift+B: back)">B</span>
       </div>
-      <div class="tools">
+      ${tab !== 'closed' && html`<div class="tools">
         ${list.map(({ tool: t, ...c }) => (c.locked
           ? html`
             <div class="card locked" onMouseEnter=${enter(c.id)} onMouseLeave=${leave}>
+              <span class="key">${c.slotKey}</span>
               <${Icon} id="unknown" />
               <span class="name">???</span>
             </div>`
@@ -55,14 +57,14 @@ export function BuildMenu({ store, ui, hover = null }) { // hover: a card shown 
             <button class=${'card' + (c.selected ? ' on' : '') + (c.affordable ? '' : ' poor')}
               data-action=${`toolbar:${t.id}`} onClick=${() => ui.setTool(t.id)}
               onMouseEnter=${enter(c.id)} onMouseLeave=${leave}>
-              <span class="key">${t.key}</span>
+              <span class="key">${c.slotKey}</span>
               ${c.maxLevel > 0 && html`<span class="lvl" title="rooms go up to this level">L${c.maxLevel}</span>`}
               <${Icon} id=${c.id} />
               <span class="name">${t.label}</span>
               ${c.cost > 0 && html`<span class="cost">${c.cost}</span>`}
             </button>`))}
         ${Array.from({ length: slots(TOOLS) - list.length }, () => html`<div class="card empty"></div>`)}
-      </div>
+      </div>`}
     </div>`;
 }
 

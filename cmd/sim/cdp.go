@@ -239,6 +239,7 @@ type page struct {
 	b       *browser
 	session string
 	ctx     string // browser context id
+	mods    int    // key modifiers held for the next key events (CDP: 8 = Shift)
 }
 
 // dispose closes the tab and its browser context (its storage goes with it).
@@ -419,6 +420,9 @@ func (p *page) mouseButton(typ string, x, y float64, down bool, button string) e
 // keyEvent sends one key event (keyDown or keyUp).
 func (p *page) keyEvent(typ, k string) error {
 	m := map[string]any{"type": typ, "key": k}
+	if p.mods != 0 {
+		m["modifiers"] = p.mods
+	}
 	if code, ok := keyCodes[k]; ok {
 		m["code"], m["windowsVirtualKeyCode"] = code.code, code.vk
 	}

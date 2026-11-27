@@ -1,5 +1,5 @@
 {"description": "a drag with the hand marks rock; the gremlins dig it out", "seed": 1, "steps": [
-  {"key": "1"},
+  {"key": "Escape"},
   {"drag": [[23, 16], [25, 16]]},
   {"ticks": 1},
   {"expect": {"path": "tile.23.16.mark", "eq": true}},

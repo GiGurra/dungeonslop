@@ -135,3 +135,10 @@ body[data-away]::after {
   position: fixed; inset: 0; display: grid; place-items: center; padding: 2em; text-align: center;
   background: rgba(10, 6, 8, 0.82); color: #f0e0c0; font-size: 1.3em; z-index: 100;
 }
+.buildmenu .tabs .bhint { align-self: center; margin-left: 6px; font-size: 10px; color: #c8a870; border: 1px solid #6a5030; border-radius: 3px; padding: 0 4px; background: rgba(20, 12, 8, 0.8); }
+.buildmenu.closed .tabs { margin-bottom: 0; padding-bottom: 2px; }
+.buildmenu.closed .tabs button { border-bottom: 1px solid #2a1a10; border-radius: 6px 6px 0 0; }
+.buildmenu.closed .handslot { height: 38px; padding: 2px 8px; }
+.buildmenu.closed .handslot .hicon { width: 30px; height: 30px; }
+.buildmenu.closed .handslot .icon { width: 22px; height: 22px; }
+.buildmenu.closed .handslot .next, .buildmenu.closed .handslot .hero + .hero { display: none; }

@@ -8,15 +8,15 @@
 // with any tool.
 
 export const TOOLS = [
-  { id: 'hand', label: 'Hand', key: '1', drag: true, hint: 'left: pick up / mark rock to dig / open a treasure room · right: drop / slap' },
-  { id: 'restock', label: 'Restock', key: '2', drag: true, hint: 'refill treasure to the brim' },
-  { id: 'pen', label: 'Monster Pen', key: '3', drag: true, cost: 100, hint: 'a long fight' },
-  { id: 'spikes', label: 'Spikes', key: '4', drag: true, cost: 50, hint: 'quick and sharp' },
-  { id: 'treasure', label: 'Treasure', key: '5', drag: true, cost: 80, hint: 'gold lures heroes' },
-  { id: 'upgrade', label: 'Upgrade', key: '6', drag: false, hint: 'harder challenge / more gold' },
-  { id: 'sell', label: 'Sell', key: '7', drag: true, hint: 'half the mana back' },
-  { id: 'library', label: 'Library', key: '9', drag: true, cost: 150, hint: 'slow, safe study' },
-  { id: 'golem', label: 'Golem Forge', key: '0', drag: true, cost: 250, hint: 'a brutal, rewarding fight' },
+  { id: 'hand', label: 'Hand', drag: true, hint: 'left: pick up / mark rock to dig / open a treasure room · right: drop / slap' },
+  { id: 'restock', label: 'Restock', drag: true, hint: 'refill treasure to the brim' },
+  { id: 'pen', label: 'Monster Pen', drag: true, cost: 100, hint: 'a long fight' },
+  { id: 'spikes', label: 'Spikes', drag: true, cost: 50, hint: 'quick and sharp' },
+  { id: 'treasure', label: 'Treasure', drag: true, cost: 80, hint: 'gold lures heroes' },
+  { id: 'upgrade', label: 'Upgrade', drag: false, hint: 'harder challenge / more gold' },
+  { id: 'sell', label: 'Sell', drag: true, hint: 'half the mana back' },
+  { id: 'library', label: 'Library', drag: true, cost: 150, hint: 'slow, safe study' },
+  { id: 'golem', label: 'Golem Forge', drag: true, cost: 250, hint: 'a brutal, rewarding fight' },
 ];
 
 export const ROOM_TOOLS = ['pen', 'spikes', 'treasure', 'library', 'golem'];

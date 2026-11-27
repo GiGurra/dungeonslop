@@ -3,7 +3,7 @@
 // exemption with a reason in sim/registry-exempt.json). The HUD's controls carry
 // data-action="<id>"; testapi.js records what real input reaches (TESTING.md).
 import { TOOLS } from './tools.js';
-import { TABS } from './buildcards.js';
+import { TABS, SLOT_KEYS, MENU_KEY } from './buildcards.js';
 
 export const SPEEDS = [0, 1, 2, 4]; // the HUD's speed buttons (0: pause)
 export const SPEED_KEY = ' '; // toggles pause
@@ -20,7 +20,8 @@ export const CONTROLS = ['button:resurrect', 'button:relics', 'button:mute', 'in
 // keyName is a key event's key as the registry names it (letters lower case, Space).
 export const keyName = (k) => (k === ' ' ? 'Space' : k.length === 1 ? k.toLowerCase() : k);
 
-export const BOUND_KEYS = [...TOOLS.map((t) => t.key), SPEED_KEY, MUTE_KEY, HAND_KEY, ...CAMERA_KEYS];
+// The build menu's keys: B cycles its tabs, 1-9 and 0 pick a card by position.
+export const BOUND_KEYS = [MENU_KEY, ...SLOT_KEYS, SPEED_KEY, MUTE_KEY, HAND_KEY, ...CAMERA_KEYS];
 
 // actionList: every action id. use:<tool> is the tool used on the map (a click or
 // drag with it); toolbar:<tool> its button; key:<k> a key bind; speed:<n> a speed

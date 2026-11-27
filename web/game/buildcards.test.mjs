@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TABS, tabOf, openTab, cardState, cards, cardInfo, slots } from './buildcards.js';
+import { TABS, tabOf, openTab, cycleTab, CYCLE, menuKey, SLOT_KEYS, cardState, cards, cardInfo, slots } from './buildcards.js';
 import { TOOLS } from './tools.js';
 
-const tool = (id) => TOOLS.find((t) => t.id === id) || { id, label: id, key: '?', hint: id };
+const tool = (id) => TOOLS.find((t) => t.id === id) || { id, label: id, hint: id };
 const ROOMS = [
   { name: 'pen', cost: 100, ticks: 30, harm: 40, xp: 12, unlocked: true },
   { name: 'spikes', cost: 50, ticks: 10, harm: 35, xp: 8, burst: 60, unlocked: true },
@@ -25,13 +25,39 @@ test('tabs: rooms, traps, actions; every tool lands in one', () => {
   assert.deepEqual([...all].sort(), TOOLS.map((t) => t.id).sort());
 });
 
-test('openTab follows the tool until a tab is picked by hand; a new tool wins again', () => {
-  const ui = { tool: 'spikes' };
-  assert.equal(openTab(ui), 'traps');
-  ui.menuTab = 'rooms'; ui.menuTabTool = 'spikes';
-  assert.equal(openTab(ui), 'rooms');
-  ui.tool = 'upgrade'; // a key press
-  assert.equal(openTab(ui), 'actions');
+test('openTab: Rooms until the player picks; B cycles Rooms, Traps, Actions, closed (Shift+B back)', () => {
+  assert.equal(openTab({ tool: 'spikes' }), 'rooms');
+  assert.equal(openTab({ menuTab: 'closed' }), 'closed');
+  assert.deepEqual(CYCLE, ['rooms', 'traps', 'actions', 'closed']);
+  assert.equal(cycleTab('rooms'), 'traps');
+  assert.equal(cycleTab('closed'), 'rooms');
+  assert.equal(cycleTab('rooms', true), 'closed');
+  assert.equal(cycleTab('actions', true), 'traps');
+});
+
+test('menuKey: B cycles (closing puts the Hand back), numbers pick by position in the open tab', () => {
+  const snapL = snap(); // library and golem locked
+  const ui = { tool: 'pen', menuTab: 'rooms' };
+  assert.deepEqual(menuKey('b', false, ui, TOOLS, snapL), { tab: 'traps' });
+  assert.deepEqual(menuKey('B', true, ui, TOOLS, snapL), { tab: 'closed', tool: 'hand' });
+  assert.deepEqual(menuKey('b', false, { tool: 'pen', menuTab: 'actions' }, TOOLS, snapL), { tab: 'closed', tool: 'hand' });
+  // Rooms: pen, treasure, library (locked), golem (locked).
+  assert.deepEqual(menuKey('1', false, ui, TOOLS, snapL), { tool: 'pen' });
+  assert.deepEqual(menuKey('2', false, ui, TOOLS, snapL), { tool: 'treasure' });
+  assert.deepEqual(menuKey('3', false, ui, TOOLS, snapL), {}, 'a locked card holds its place, does nothing');
+  assert.deepEqual(menuKey('3', false, ui, TOOLS, snap({ rooms: ROOMS.map((r) => ({ ...r, unlocked: true })) })), { tool: 'library' });
+  assert.deepEqual(menuKey('9', false, ui, TOOLS, snapL), {}, 'no card there');
+  assert.deepEqual(menuKey('1', false, { tool: 'pen', menuTab: 'traps' }, TOOLS, snapL), { tool: 'spikes' });
+  const acts = cards(TOOLS, snapL, { menuTab: 'actions' });
+  assert.deepEqual(menuKey('2', false, { tool: 'pen', menuTab: 'actions' }, TOOLS, snapL), { tool: acts[1].id });
+  assert.deepEqual(menuKey('1', false, { tool: 'pen', menuTab: 'closed' }, TOOLS, snapL), {}, 'closed: numbers do nothing');
+  assert.equal(menuKey('x', false, ui, TOOLS, snapL), null);
+  assert.equal(menuKey('Escape', false, ui, TOOLS, snapL), null);
+});
+
+test('cards carry their number key by position; 0 is the tenth', () => {
+  assert.deepEqual(cards(TOOLS, snap(), { menuTab: 'rooms' }).map((c) => c.slotKey), ['1', '2', '3', '4']);
+  assert.equal(SLOT_KEYS[9], '0');
 });
 
 test('cardState: cost, affordable, locked, selected, level', () => {
@@ -58,18 +84,19 @@ test('cardState: cost, affordable, locked, selected, level', () => {
 
 test('cards: the open tab only, in tool order', () => {
   assert.deepEqual(cards(TOOLS, snap(), { tool: 'pen' }).map((c) => c.id), ['pen', 'treasure', 'library', 'golem']);
-  assert.deepEqual(cards(TOOLS, snap(), { tool: 'spikes' }).map((c) => c.id), ['spikes']);
+  assert.deepEqual(cards(TOOLS, snap(), { tool: 'pen', menuTab: 'traps' }).map((c) => c.id), ['spikes']);
 });
 
 test('cardInfo: the room numbers, mystery when locked, a warning when poor', () => {
   const text = (i) => [i.title, i.hint, ...i.stats.map((r) => r.join(': ')), i.note].join('\n');
-  const p = text(cardInfo(tool('pen'), snap()));
+  const p = text(cardInfo(tool('pen'), snap(), '1'));
   assert.match(p, /cost: 100 mana a tile/);
   assert.match(p, /a try: 3 s/);
   assert.match(p, /harm: 40% of HP/);
   assert.match(p, /XP: 12 per room level/);
   assert.match(p, /max level: L3/);
-  assert.match(p, /key: 3/);
+  assert.match(p, /key: 1/);
+  assert.doesNotMatch(text(cardInfo(tool('pen'), snap())), /key:/);
   assert.doesNotMatch(p, /not enough/);
   assert.match(text(cardInfo(tool('spikes'), snap())), /60% up front/);
   assert.match(text(cardInfo(tool('treasure'), snap())), /\+3 a tile/);

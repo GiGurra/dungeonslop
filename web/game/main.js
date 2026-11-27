@@ -1,6 +1,7 @@
 // Glue: the socket, the camera, the mouse and keys, the frame loop.
 import { Store } from './state.js';
 import { TOOLS, commandFor, rightCommand } from './tools.js';
+import { menuKey } from './buildcards.js';
 import { Render2D } from './render2d.js';
 import { Render3D } from './render3d.js';
 import { mountHud } from './hud.js';
@@ -181,8 +182,11 @@ canvas.addEventListener('wheel', (ev) => {
 }, { passive: false });
 const keys = new Set(); // held keys, for the camera (WASD/arrows, Q/E)
 window.addEventListener('keydown', (ev) => {
-  const t = TOOLS.find((x) => x.key === ev.key);
-  if (t) ui.setTool(t.id);
+  const m = !ev.ctrlKey && !ev.metaKey && !ev.altKey && menuKey(ev.key, ev.shiftKey, ui, TOOLS, store.cur); // B, 1-0
+  if (m) {
+    if (m.tab) ui.menuTab = m.tab;
+    if (m.tool) ui.setTool(m.tool); else ui.changed();
+  }
   if (ev.key === ' ') { ev.preventDefault(); ui.setSpeed(store.cur?.speed ? 0 : 1); } // not also a click on a focused HUD button
   if (ev.key === 'Home') { ev.preventDefault(); view.reset(store); }
   if (ev.key === 'Escape') ui.setTool('hand');

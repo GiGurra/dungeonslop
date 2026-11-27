@@ -41,6 +41,7 @@ import (
 //	  {"frames": 50},                        50 ms of frames, no server time
 //	  {"key": "3"},                          a real key press (keyDown + keyUp)
 //	  {"key": "w", "hold": 300},             ... held for 300 ms of frames (the camera keys)
+//	  {"key": "B", "shift": true},           ... with Shift held
 //	  {"click": ".tools button", "text": "Pen"}   a real click on the first match (containing text)
 //	  {"click": "input", "at": [0.1, 0.5]}  ... at that fraction of its box (default the center)
 //	  {"clickAt": [640, 360]},               a real click at viewport px
@@ -74,7 +75,8 @@ type Step struct {
 	Ticks     int         `json:"ticks,omitempty"`
 	Frames    int         `json:"frames,omitempty"`
 	Key       string      `json:"key,omitempty"`
-	Hold      int         `json:"hold,omitempty"` // with key: ms held
+	Hold      int         `json:"hold,omitempty"`  // with key: ms held
+	Shift     bool        `json:"shift,omitempty"` // with key: Shift held
 	Click     string      `json:"click,omitempty"`
 	Text      string      `json:"text,omitempty"` // with click
 	At        []float64   `json:"at,omitempty"`   // with click: where in its box, [fx, fy] (default the center)
@@ -133,6 +135,8 @@ func (sc Scenario) validate() error {
 			return fmt.Errorf("step %d: at goes with click, as [fx, fy]", i+1)
 		case s.Max != 0 && s.Until == nil:
 			return fmt.Errorf("step %d: max goes with until", i+1)
+		case s.Shift && s.Key == "":
+			return fmt.Errorf("step %d: shift goes with key", i+1)
 		case s.Held && s.Drag == nil:
 			return fmt.Errorf("step %d: held goes with drag", i+1)
 		case s.Hold != 0 && s.Key == "":
@@ -390,6 +394,10 @@ func (r *run) state() (any, error) {
 
 func (r *run) step(s Step) error {
 	p := r.p
+	if s.Shift {
+		p.mods = 8
+		defer func() { p.mods = 0 }()
+	}
 	switch {
 	case s.Ticks > 0:
 		return p.eval(fmt.Sprintf("__ds.step(%d)", s.Ticks), nil)

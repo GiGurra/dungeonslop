@@ -35,6 +35,7 @@ func TestValidate(t *testing.T) {
 		"bad clickAt:": {Steps: []Step{{ClickAt: []float64{1, 2, 3}}, {Expect: &ok}}},
 		"stray at":     {Steps: []Step{{Key: "1", At: []float64{0, 0}}, {Expect: &ok}}},
 		"stray hold":   {Steps: []Step{{Ticks: 1, Hold: 5}, {Expect: &ok}}},
+		"stray shift":  {Steps: []Step{{Ticks: 1, Shift: true}, {Expect: &ok}}},
 		"stray held":   {Steps: []Step{{Ticks: 1, Held: true}, {Expect: &ok}}},
 		"stray button": {Steps: []Step{{Ticks: 1, Button: "right"}, {Expect: &ok}}},
 		"bad button":   {Steps: []Step{{Drag: [][]float64{{1, 2}, {3, 4}}, Button: "left-ish"}, {Expect: &ok}}},

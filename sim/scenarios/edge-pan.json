@@ -1,6 +1,6 @@
 {"description": "the mouse at the screen's top edge pans the view up the map; in the middle it stays put", "seed": 1, "steps": [
   {"ticks": 1},
-  {"key": "1"},
+  {"key": "Escape"},
   {"expect": {"path": "cam.tz", "eq": 17}},
   {"clickAt": [640, 360]},
   {"frames": 300},
