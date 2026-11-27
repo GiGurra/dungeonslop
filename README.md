@@ -27,6 +27,8 @@ space pauses.
 
     make test-fast    # go vet + Go tests + the client's node tests + the sim cases
 
+/dev/assets.html plays every synthesized sound and voice line and tunes the phonemes.
+
 The game is one deterministic Go simulation (`internal/sim`): commands in, ticks, full
 snapshots out. Scripted games live in `internal/sim/testdata/cases/*.json`; every command
 has one. The client (`web/`, plain ES modules, Preact HUD) only draws and sends commands.

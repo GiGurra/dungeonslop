@@ -3,5 +3,5 @@ package web
 
 import "embed"
 
-//go:embed index.html style.css game third_party assets gen engine
+//go:embed index.html style.css game third_party assets gen engine dev
 var FS embed.FS

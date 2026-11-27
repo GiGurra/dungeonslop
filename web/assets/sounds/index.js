@@ -26,7 +26,7 @@ export function chatter() {
   for (let i = 0; i < n; i++) {
     const dt = i * rnd(0.06, 0.11), f = rnd(380, 720);
     const o = osc('sawtooth', f, f * rnd(0.7, 1.4), t + dt, 0.07);
-    env(filter(filter(o, 'bandpass', rnd(900, 1600), 6), 'lowpass', 3000), t + dt, 0.09, 0.005, 0.06).connect(out());
+    env(filter(filter(o, 'bandpass', rnd(900, 1600), 6), 'lowpass', 3000), t + dt, 0.6, 0.005, 0.06).connect(out());
   }
 }
 
@@ -113,7 +113,7 @@ export function death() {
 export function resurrect() {
   if (!live()) return;
   const t = now();
-  for (const [f, g] of [[220, 0.12], [330, 0.08], [440, 0.05]]) env(osc('sine', f * 0.5, f, t, 0.9), t, g, 0.6, 0.3).connect(out());
+  for (const [f, g] of [[220, 0.3], [330, 0.2], [440, 0.12]]) env(osc('sine', f * 0.5, f, t, 0.9), t, g, 0.6, 0.3).connect(out());
   env(noise(t, 0.9, 'bandpass', 2000, 3), t, 0.08, 0.6, 0.3).connect(out());
 }
 
