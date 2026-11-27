@@ -172,7 +172,9 @@ test('turnToward eases the short way round; workYaw faces the work tile', async 
   assert.deepEqual(handPose('idle', 1), { lift: 0, tilt: 0, wiggle: 0 });
   assert.equal(handPose('ready', 1).lift, 0.5);
   assert.notEqual(handPose('ready', 1).wiggle, handPose('ready', 1.05).wiggle);
-  assert.ok(handPose('idle', 1, 0).tilt < handPose('idle', 1, 200).tilt);
+  // A slap click: cocked back until the sim's slap event drives the swing (slap.js).
+  assert.deepEqual(handPose('idle', 1, 0), { lift: 0.45, tilt: -1.1, wiggle: 0 });
+  assert.deepEqual(handPose('idle', 1, 1000), { lift: 0, tilt: 0, wiggle: 0 });
 });
 
 test('a digging gremlin turns toward its rock, eased over frames', async () => {
@@ -186,4 +188,29 @@ test('a digging gremlin turns toward its rock, eased over frames', async () => {
   const y2 = f.get('m1');
   assert.ok(y1 > 0 && y1 < Math.PI / 2, `eased first step ${y1}`);
   assert.ok(Math.abs(y2 - Math.PI / 2) < 0.2, `settled ${y2}`);
+});
+
+test('a slap event: the effect carries its unit, seed and camera; the hand whacks, the unit staggers, drops fly', async () => {
+  const { effectsOf, effects, dynamic, EFFECT_MS } = await import('./scene.js');
+  const { CONTACT_MS, SLAP_FX_MS, dropsOf, slapSeed } = await import('./slap.js');
+  const g = { id: 4, state: 'idle', x: 3500, y: 2500, face: { x: -1, y: -1 }, hp: 16, maxHp: 20 };
+  const st = storeOf(MAP, { minions: [g], events: [{ tick: 9, t: 'slap', n: 4 }] });
+  const fx = effectsOf(st.cur, 1000, 0.3);
+  assert.deepEqual(fx, [{ t: 'slap', id: 4, hero: false, x: 3.5, y: 2.5, at: 1000, seed: slapSeed(9, 4), yaw: 0.3 }]);
+  assert.equal(EFFECT_MS.slap, SLAP_FX_MS);
+  assert.equal(effectsOf({ ...st.cur, events: [{ tick: 9, t: 'sulk', n: 4 }] }, 0, 0)[0].t, 'sulk');
+  // Drawn: the gremlin moved off its sim spot at the hit, back after.
+  const at = (now, slaps) => {
+    const d = dynamic(st, now, { yaw: 0, cursor: [8, 0, 8], hover: 0, slaps }, new Map());
+    return d.boxes;
+  };
+  const still = at(1000 + CONTACT_MS + 150, []).data;
+  const hit = at(1000 + CONTACT_MS + 150, fx).data;
+  assert.notDeepEqual(Array.from(hit), Array.from(still));
+  assert.deepEqual(Array.from(at(1000 + 3000, fx).data), Array.from(at(1000 + 3000, []).data));
+  // Drops while it runs, as many as the seed says; gone (and the effect over) after.
+  const b = new Boxes();
+  assert.equal(effects(fx, 1000 + CONTACT_MS + 50, b, []).length, 1);
+  assert.equal(b.n, dropsOf(fx[0].seed).length);
+  assert.equal(effects(fx, 1000 + SLAP_FX_MS + 1, new Boxes(), []).length, 0);
 });

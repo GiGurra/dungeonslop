@@ -1,0 +1,22 @@
+{"description": "a slap, for eyes: the hand whacks a gremlin (right click, empty hand), it staggers, silly blood flies and splats", "seed": 1, "steps": [
+  {"ticks": 5},
+  {"wheel": [22, 14, -120]},
+  {"wheel": [22, 14, -120]},
+  {"wheel": [22, 14, -120]},
+  {"wheel": [22, 14, -120]},
+  {"wheel": [22, 14, -120]},
+  {"wheel": [22, 14, -120]},
+  {"clickHero": 2, "button": "right"},
+  {"ticks": 1},
+  {"expect": {"path": "minions[id=2].0.hasted", "eq": true}},
+  {"expect": {"path": "events[t=slap].0.n", "eq": 2}},
+  {"snapshot": "swing"},
+  {"frames": 60},
+  {"snapshot": "contact"},
+  {"frames": 120},
+  {"snapshot": "stagger"},
+  {"frames": 350},
+  {"snapshot": "drops"},
+  {"frames": 900},
+  {"snapshot": "splats"}
+]}

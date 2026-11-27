@@ -7,6 +7,7 @@ import { HERO, GREMLIN, HAND } from '../assets/models.js';
 import { walkable } from './tiles.js';
 import { chain, translate, rotY, rotX, rotZ } from '../engine/math.js';
 import { Boxes } from '../engine/boxes.js';
+import { SWING_MS, CONTACT_MS, SLAP_FX_MS, rightOf, handSwing, stagger, dropsOf, dropAt, slapSeed } from './slap.js';
 
 export const DIG_TICKS = 15; // sim.DigTicks: work per dug tile at depth 0
 export const digTicksAt = (d) => DIG_TICKS + 15 * d; // sim.DigTicksAt
@@ -214,12 +215,10 @@ export function workYaw(p, face) {
 }
 
 // handPose: the hand's lift, tilt and swing for its state: 'idle', 'ready' (hovering
-// a unit it could slap: a wiggling wind-up) or a slap in progress (since: ms ago).
+// a unit it could slap: a wiggling wind-up) or a slap just clicked (since: ms ago),
+// held cocked until the sim's slap event drives the swing (dynamic, slap.js).
 export function handPose(state, t, since = Infinity) {
-  if (since < SLAP_MS) {
-    const k = since / SLAP_MS; // 0..1: a fast swing down and through
-    return { lift: 0.5 * (1 - k), tilt: -1.2 + 2.4 * Math.min(1, k * 1.6), wiggle: 0 };
-  }
+  if (since < SLAP_MS) return { lift: 0.45, tilt: -1.1, wiggle: 0 }; // cocked, until the sim's slap starts the swing (slap.js)
   if (state === 'ready') return { lift: 0.5, tilt: -1.0 + 0.12 * Math.sin(t * 18), wiggle: 0.15 * Math.sin(t * 9) };
   return { lift: 0, tilt: 0, wiggle: 0 };
 }
@@ -262,7 +261,8 @@ export function bar(b, p, frac, camYaw) {
 
 // dynamic: everything that moves this frame: {boxes, lights}.
 //   view: {yaw (camera), cursor: [x, y, z] world point under the mouse | null,
-//          hover: unit id (hero or gremlin), slapAt: ms of the last slap}
+//          hover: unit id (hero or gremlin), slapAt: ms of the last slap click,
+//          slaps: the running slap/sulk effects (effectsOf), newest last}
 //   facings: a Map id -> yaw the caller keeps between frames (and '_now').
 export function dynamic(store, now, view, facings = new Map()) {
   const s = store.cur, b = new Boxes(), lights = [];
@@ -292,6 +292,18 @@ export function dynamic(store, now, view, facings = new Map()) {
   lights.push({ p: [px, 0.8, pz], r: 5.5, col: [0.35, 0.6, 1.2], flicker: 0.15 });
 
   const prevOf = (list, id) => store.prev?.[list].find((e) => e.id === id);
+  // A slapped unit staggers away from the hand (slap.js): its newest slap's offset.
+  const slaps = view.slaps || [];
+  const knock = (id, yaw, p) => {
+    let e = null;
+    for (const x of slaps) if (x.id === id) e = x;
+    if (!e) return null;
+    const st = stagger(now - e.at - CONTACT_MS);
+    if (!st.off && !st.tilt && !st.hop) return null;
+    const [rx, rz] = rightOf(e.yaw);
+    const a = Math.atan2(-rx, -rz) - yaw; // the knock, in the unit's own frame
+    return { p: [p.x - rx * st.off, st.hop, p.y - rz * st.off], extra: chain(rotY(a), rotX(st.tilt), rotY(-a)) };
+  };
   for (const m of s.minions) {
     if (m.state === 'carried') continue;
     const p = store.pos('minions', m.id, now);
@@ -301,11 +313,13 @@ export function dynamic(store, now, view, facings = new Map()) {
     const yaw = turnToward(last, want, ease);
     facings.set('m' + m.id, yaw);
     const moving = m.state === 'walking';
-    figure(b, GREMLIN, m.id, [p.x, 0, p.y], yaw, {
+    const sulk = m.state === 'sulking' ? chain(rotX(0.5), rotZ(0.15 * Math.sin(t * 2 + m.id))) : null; // slumped, swaying
+    const kn = knock(m.id, yaw, p);
+    figure(b, GREMLIN, m.id, kn ? kn.p : [p.x, 0, p.y], yaw, {
       ph: t * (m.hasted ? 24 : 14) + m.id, amp: moving ? 0.7 : 0,
       work: m.state === 'digging' ? t * (m.hasted ? 22 : 12) + m.id : 0,
       emit: m.id === view.hover ? 0.35 : 0,
-      extra: m.state === 'sulking' ? chain(rotX(0.5)) : null,
+      extra: kn && sulk ? chain(kn.extra, sulk) : kn ? kn.extra : sulk,
     });
   }
   for (const h of s.heroes) {
@@ -320,9 +334,10 @@ export function dynamic(store, now, view, facings = new Map()) {
     }
     const prev = prevOf('heroes', h.id);
     const moving = prev && Math.abs(prev.x - h.x) + Math.abs(prev.y - h.y) > 0;
-    figure(b, HERO, h.id, [p.x, 0, p.y], yaw, {
+    const kn = knock(h.id, yaw, p);
+    figure(b, HERO, h.id, kn ? kn.p : [p.x, 0, p.y], yaw, {
       ph: t * 11 + h.id, amp: moving ? 0.6 : 0, work: h.state === 'attempting' ? t * 9 + h.id : 0,
-      emit: hover ? 0.3 : 0, size: 0.9 + 0.04 * Math.min(h.lvl, 5),
+      emit: hover ? 0.3 : 0, size: 0.9 + 0.04 * Math.min(h.lvl, 5), extra: kn ? kn.extra : null,
     });
     bar(b, [p.x, 1.0, p.y], h.hp / h.maxHp, view.yaw);
   }
@@ -336,7 +351,14 @@ export function dynamic(store, now, view, facings = new Map()) {
     const ready = !held.length && view.hover ? 'ready' : 'idle';
     const pose = handPose(ready, t, now - (view.slapAt ?? -Infinity));
     const hy = cy + (held.length ? 1.7 : 0.9) + pose.lift;
-    figure(b, HAND, 0, [cx + pose.wiggle, hy, cz], view.yaw + Math.PI, { extra: rotX(pose.tilt) });
+    const home = [cx + pose.wiggle, hy, cz];
+    // A slap the sim reported: the hand leaves the cursor and whacks the unit (slap.js).
+    const sl = slaps.length ? slaps[slaps.length - 1] : null;
+    const target = sl && now - sl.at < SWING_MS && store.pos(sl.hero ? 'heroes' : 'minions', sl.id, now);
+    if (target) {
+      const sw = handSwing(now - sl.at, home, [target.x, sl.hero ? 0.5 : 0.25, target.y], rightOf(sl.yaw));
+      figure(b, HAND, 0, sw.pos, view.yaw + Math.PI, { extra: chain(rotZ(sw.roll), rotX(sw.tilt)) });
+    } else figure(b, HAND, 0, home, view.yaw + Math.PI, { extra: rotX(pose.tilt) });
     held.forEach((u, i) => {
       const wob = Math.sin(t * 6 + i) * 0.25;
       // Hanging by the collar: feet down, swinging under the hand.
@@ -351,14 +373,22 @@ export function dynamic(store, now, view, facings = new Map()) {
 
 // Effects: short shows for events, started when their snapshot arrived (at: ms).
 //   {t: 'vein' | 'artifact' | 'resurrect', x, y (tiles, float centre), at}
-export const EFFECT_MS = { vein: 1500, artifact: 5000, resurrect: 2500 };
+export const EFFECT_MS = { vein: 1500, artifact: 5000, resurrect: 2500, slap: SLAP_FX_MS, sulk: SLAP_FX_MS };
+export const isSlap = (e) => e.t === 'slap' || e.t === 'sulk';
 
 // effectsOf turns a snapshot's events into effects starting at now (hero positions
-// from the snapshot for events about a hero).
-export function effectsOf(snap, now) {
+// from the snapshot for events about a hero). A slap (or a slap that made a gremlin
+// sulk) is about unit e.n: {t, id, hero, x, y, at, seed, yaw (the camera's, fixing
+// which way is the screen's right for the whole show)}.
+export function effectsOf(snap, now, yaw = 0) {
   const out = [];
   for (const e of snap.events || []) {
     if (!EFFECT_MS[e.t]) continue;
+    if (isSlap(e)) {
+      const u = (e.hero ? snap.heroes : snap.minions).find((x) => x.id === e.n);
+      if (u) out.push({ t: e.t, id: e.n, hero: !!e.hero, x: u.x / 1000, y: u.y / 1000, at: now, seed: slapSeed(e.tick ?? snap.tick, e.n), yaw });
+      continue;
+    }
     let x = (e.x || 0) + 0.5, y = (e.y || 0) + 0.5;
     if (e.hero) {
       const h = snap.heroes.find((h) => h.id === e.hero);
@@ -370,13 +400,26 @@ export function effectsOf(snap, now) {
   return out;
 }
 
+const BLOOD = [0.85, 0.05, 0.08];
+
 // effects draws the live ones into b and lights; returns those still running.
 export function effects(list, now, b, lights) {
   const live = list.filter((e) => now - e.at < EFFECT_MS[e.t]);
   for (const e of live) {
     const k = (now - e.at) / EFFECT_MS[e.t]; // 0..1
     const fade = 1 - k;
-    if (e.t === 'vein') { // a fountain of gold
+    if (isSlap(e)) { // silly blood: drops arc out from the unit, land, fade as splats
+      const [rx, rz] = rightOf(e.yaw);
+      const c = [e.x, e.hero ? 0.55 : 0.32, e.y];
+      for (const d of dropsOf(e.seed, e.hero)) {
+        const s = dropAt(d, now - e.at - CONTACT_MS, c, [-rx, -rz]);
+        if (s.fly) b.push(null, s.fly, [d.size, d.size, d.size], BLOOD, 0.25);
+        else if (s.splat) {
+          const w = s.splat.size * (0.5 + 0.5 * s.splat.fade);
+          b.push(null, [s.splat.x, 0.012, s.splat.z], [w, 0.012, w * 0.8], BLOOD.map((v) => v * (0.45 + 0.55 * s.splat.fade)), 0.1);
+        }
+      }
+    } else if (e.t === 'vein') { // a fountain of gold
       for (let i = 0; i < 14; i++) {
         const a = hash(i, e.x * 7, e.y) * 6.283, v = 0.6 + hash(i, e.y, 5) * 0.8, tt = k * 1.5;
         const y = 0.5 + v * 2.2 * tt - 3.2 * tt * tt;

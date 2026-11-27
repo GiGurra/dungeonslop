@@ -12,7 +12,7 @@ import * as C from '../engine/camera.js';
 import { project } from '../engine/math.js';
 import { rayGrid, rayCapsule } from '../engine/gridpick.js';
 import { dragPlan, planMode, PLAN_COLORS } from './buildpreview.js';
-import { cellsOf, meshKey, decor, dynamic, effectsOf, effects, solid, WALL } from './scene.js';
+import { cellsOf, meshKey, decor, dynamic, effectsOf, effects, isSlap, solid, WALL } from './scene.js';
 
 const TILE_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec2 aCell;
@@ -251,11 +251,12 @@ export class Render3D {
       this.decor = decor(store);
       this.decorKey = key + goldKey;
     }
-    const dyn = dynamic(store, now, { yaw: this.cam.yaw, cursor: ui.cursorP || null, hover: ui.hover, slapAt: ui.slapAt }, this.facings);
     if (s.tick !== this.fxTick) { // a new snapshot: start its events' effects
-      if (this.fxTick >= 0) this.fx.push(...effectsOf(s, now));
+      if (this.fxTick >= 0) this.fx.push(...effectsOf(s, store.curAt, this.cam.yaw)); // from when it came in
       this.fxTick = s.tick;
     }
+    const slaps = this.fx.filter(isSlap);
+    const dyn = dynamic(store, now, { yaw: this.cam.yaw, cursor: ui.cursorP || null, hover: ui.hover, slapAt: ui.slapAt, slaps }, this.facings);
     this.fx = effects(this.fx, now, dyn.boxes, dyn.lights);
     const m = C.matrices(this.cam, this.aspect);
     this.setLights([...dyn.lights, ...this.decor.lights]);
