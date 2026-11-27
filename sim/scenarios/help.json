@@ -1,0 +1,10 @@
+{"description": "the '?' button opens the controls help, its button closes it", "seed": 1, "steps": [
+  {"expect": {"path": "ui.help", "eq": false}},
+  {"click": ".top [data-action='button:help']"},
+  {"frames": 50},
+  {"expect": {"path": "ui.help", "eq": true}},
+  {"snapshot": "help"},
+  {"click": ".help [data-action='button:help']"},
+  {"frames": 50},
+  {"expect": {"path": "ui.help", "eq": false}}
+]}

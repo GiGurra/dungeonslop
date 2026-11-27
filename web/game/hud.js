@@ -6,6 +6,7 @@ import { heroStatus, describe } from './herotext.js';
 
 export { describe };
 import { BuildMenu } from './buildmenu.js';
+import { helpRows } from './help.js';
 import { SPEEDS } from './actions.js';
 
 const html = htm.bind(h);
@@ -19,6 +20,7 @@ function Hud({ store, ui }) {
     f(); // effects run after a frame: a snapshot may have come in since the first render
     return () => { store.listeners.delete(f); ui.listeners.delete(f); };
   }, []);
+  const toggleHelp = () => { ui.help = !ui.help; ui.changed(); };
   const s = store.cur;
   if (!s) return html`<div class="top panel">Waking the dungeon…</div>`;
   const name = (id) => s.heroes.find((x) => x.id === id)?.name || 'Someone';
@@ -33,7 +35,17 @@ function Hud({ store, ui }) {
       <span>
         ${SPEEDS.map((v) => html`<button class=${s.speed === v ? 'on' : ''} data-action=${`speed:${v}`} onClick=${() => ui.setSpeed(v)}>${v ? v + 'x' : '❚❚'}</button>`)}
       </span>
+      <button class=${'helpbtn' + (ui.help ? ' on' : '')} title="controls" data-action="button:help" onClick=${toggleHelp}>?</button>
     </div>
+    ${ui.help && html`
+      <div class="help panel">
+        <b>How to keep a dungeon</b>
+        <table>${helpRows().map(([title, rows]) => html`
+          <tr><td colspan="2"><h3>${title}</h3></td></tr>
+          ${rows.map(([k, what]) => html`<tr><th>${k}</th><td>${what}</td></tr>`)}`)}
+        </table>
+        <button data-action="button:help" onClick=${toggleHelp}>Got it</button>
+      </div>`}
     <div class="heroes panel">
       ${s.heroes.length === 0 && html`<div class="hint">No heroes yet. They'll come.</div>`}
       ${s.heroes.map((x) => html`

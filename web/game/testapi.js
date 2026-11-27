@@ -14,7 +14,7 @@ import { openTab } from './buildcards.js';
 export function stateOf(store, ui, cam, audio) {
   const s = store.cur;
   if (!s) return null;
-  return { ...s, tiles: store.tiles, ui: { tool: ui.tool, hover: ui.hover, cursor: ui.cursor, relicsSeen: ui.relicsSeen || 0, menu: openTab(ui) }, cam: { ...cam }, audio: audio?.() || null };
+  return { ...s, tiles: store.tiles, ui: { tool: ui.tool, hover: ui.hover, cursor: ui.cursor, relicsSeen: ui.relicsSeen || 0, menu: openTab(ui), help: !!ui.help }, cam: { ...cam }, audio: audio?.() || null };
 }
 
 // tilePoint: see tileScreen. toScreen maps tiles to viewport px; pickTile maps

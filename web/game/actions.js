@@ -15,7 +15,7 @@ export const HAND_KEY = 'Escape'; // back to the Hand
 // button's drop and slap, the middle button's pan (drag) and camera reset (click).
 export const MOUSE = ['hand:pickup', 'hand:mark', 'right:drop', 'right:slap', 'mouse:pan', 'mouse:reset', 'mouse:zoom', 'mouse:edge'];
 // HUD controls that are not per tool or speed.
-export const CONTROLS = ['button:resurrect', 'button:relics', 'button:mute', 'input:volume'];
+export const CONTROLS = ['button:resurrect', 'button:relics', 'button:mute', 'input:volume', 'button:help'];
 
 // keyName is a key event's key as the registry names it (letters lower case, Space).
 export const keyName = (k) => (k === ' ' ? 'Space' : k.length === 1 ? k.toLowerCase() : k);

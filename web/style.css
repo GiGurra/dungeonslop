@@ -87,3 +87,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .buildmenu .cardtip th { text-align: left; font-weight: normal; color: var(--dim); padding: 0 8px 0 0; white-space: nowrap; vertical-align: top; }
 .buildmenu .cardtip td { padding: 0; }
 .buildmenu .cardtip .note { margin-top: 4px; color: #c8b48c; font-size: 11px; }
+
+/* The controls help (hud.js, help.js). */
+.top .helpbtn { font: inherit; font-weight: bold; width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+  color: #ffe39a; background: radial-gradient(circle at 40% 35%, #8a5a32, #3e2616); border: 1px solid #a87a32; }
+.top .helpbtn.on { box-shadow: 0 0 8px rgba(255,190,70,0.7); }
+.help { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); max-height: calc(100vh - 220px);
+  overflow: auto; border-color: #a87a32; box-shadow: 0 6px 24px rgba(0,0,0,0.7); z-index: 4; }
+.help > b { color: #ffd890; font-size: 15px; }
+.help h3 { margin: 10px 0 4px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #c8a870; }
+.help table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.help th { text-align: left; font-weight: normal; color: #ffe39a; padding: 1px 12px 1px 0; white-space: nowrap; vertical-align: top; }
+.help td { color: var(--ink); padding: 1px 0; }
+.help > button { display: block; margin: 10px auto 0; font: inherit; color: var(--ink); background: #2a1c16; border: 1px solid #b08a40; border-radius: 4px; padding: 4px 14px; cursor: pointer; }
