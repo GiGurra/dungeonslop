@@ -67,4 +67,5 @@ export const LINES = {
 
   heroHey: { text: "Hey!", ph: "HH ^EY1", voice: "hero" },
   heroRude: { text: "Rude.", ph: "R UW1 D", voice: "hero" },
+  heroOw: { text: "Ow!", ph: "^AW1 W", voice: "hero" },
 };

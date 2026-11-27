@@ -70,15 +70,18 @@ export class Narrator {
         case 'error': sounds.push('error'); break;
         case 'pickup': sounds.push('grab'); break;
         case 'drop': sounds.push('thud'); break;
+        case 'slap': case 'sulk': sounds.push('slap'); break;
         case 'complete': {
           const r = roomAt(e.x, e.y);
           sounds.push(r === 'spikes' ? 'spikes' : r === 'pen' ? 'scuffle' : 'complete');
           break;
         }
       }
-      // Hero yelps: always, they are short and the player caused them.
-      if (e.t === 'pickup') lines.push('heroHey');
-      if (e.t === 'drop') lines.push('heroRude');
+      // Hero yelps: always, they are short and the player caused them. (Gremlins
+      // don't complain: they're used to it.)
+      if (e.hero && e.t === 'pickup') lines.push('heroHey');
+      if (e.hero && e.t === 'drop') lines.push('heroRude');
+      if (e.hero && e.t === 'slap') lines.push('heroOw');
 
       let kind = e.t;
       if (kind === 'dug') {

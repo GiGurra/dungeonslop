@@ -163,6 +163,16 @@ export function thud() {
   env(noise(t, 0.05, 'lowpass', 700), t, 0.3, 0.001, 0.05).connect(out());
 }
 
+// A slap: a sharp, wet crack (a noise snap through a resonant band) and a squeak.
+export function slap() {
+  if (!live()) return;
+  const t = now();
+  env(noise(t, 0.06, 'bandpass', 2200, 1.2), t, 0.9, 0.0005, 0.05).connect(out());
+  env(osc('sine', 260, 90, t, 0.06), t, 0.4, 0.001, 0.05).connect(out());
+  const o = osc('sawtooth', 700, 1300, t + 0.07, 0.12);
+  env(filter(o, 'bandpass', 1400, 5), t + 0.07, 0.35, 0.005, 0.1).connect(out());
+}
+
 // UI: a click, and a "no" buzz.
 export function click() {
   if (!live()) return;
@@ -176,4 +186,4 @@ export function error() {
 }
 
 // name -> play, for the event cues (game/narrator.js names) and the dev gallery.
-export const SOUNDS = { dig, vein, relic, chatter, coins, spikes, scuffle, complete, heartbeat, portal, levelup, death, resurrect, flee, grab, thud, click, error };
+export const SOUNDS = { dig, vein, relic, chatter, coins, spikes, scuffle, complete, heartbeat, portal, levelup, death, resurrect, flee, grab, thud, slap, click, error };

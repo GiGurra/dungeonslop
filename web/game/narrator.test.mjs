@@ -55,6 +55,15 @@ test('hero yelps on every pickup and drop, regardless of the narrator', () => {
   assert.deepEqual(n.onSnap(snap(4, [{ t: 'pickup', hero: 1 }])).lines, ['heroHey']);
 });
 
+test('gremlins are picked up, dropped and slapped without a word; a slapped hero says ow', () => {
+  const n = new Narrator(1);
+  n.onSnap(snap(1));
+  const g = n.onSnap(snap(2, [{ t: 'pickup', n: 3 }, { t: 'slap', n: 4 }]));
+  assert.deepEqual(g.lines, []);
+  assert.deepEqual(g.sounds.filter((x) => x === 'grab' || x === 'slap'), ['grab', 'slap']);
+  assert.deepEqual(n.onSnap(snap(3, [{ t: 'slap', hero: 5, n: 5 }])).lines, ['heroOw']);
+});
+
 test('errors: mana errors get their own line', () => {
   const n = new Narrator(1);
   n.onSnap(snap(1));
