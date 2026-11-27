@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from './state.js';
+import { goldPile, PILE_FULL } from './scene.js';
 import { cellsOf, meshKey, torches, decor, dynamic, facing, effectsOf, effects, digTicksAt, DIG_TICKS, WALL } from './scene.js';
 import { Boxes } from '../engine/boxes.js';
 import { MAT } from '../assets/materials.js';
@@ -73,7 +74,7 @@ test('decor: spikes per spike tile, bars on the pen rim, gold piles grow with th
   const none = decor(st).boxes.n;
   const rich = storeOf(MAP, { gold: [[36, 3], [37, 30]] });
   const gold = decor(rich).boxes.n - none;
-  assert.equal(gold, 33);
+  assert.equal(gold, 3 + 30 + goldPile(30, 0).body.length); // coins (and a heap's body) per tile
   assert.ok(decor(rich).lights.length > decor(st).lights.length);
   // A map without pens or spikes has fewer props.
   const plain = storeOf(MAP.map((r) => r.replace(/[pst]/g, '.')));
@@ -213,4 +214,23 @@ test('a slap event: the effect carries its unit, seed and camera; the hand whack
   assert.equal(effects(fx, 1000 + CONTACT_MS + 50, b, []).length, 1);
   assert.equal(b.n, dropsOf(fx[0].seed).length);
   assert.equal(effects(fx, 1000 + SLAP_FX_MS + 1, new Boxes(), []).length, 0);
+});
+
+test('goldPile: a few coins on the floor grow into a heap that fills the tile, the same each time', () => {
+  const few = goldPile(3, 7), some = goldPile(18, 7), full = goldPile(PILE_FULL, 7);
+  assert.equal(few.coins.length, 3);
+  assert.equal(few.body.length, 0, 'a few coins are just coins');
+  assert.ok(few.height < 0.1);
+  assert.ok(few.height < some.height && some.height < full.height);
+  assert.ok(full.height > 0.45 && full.k === 1);
+  assert.ok(full.body.length > some.body.length && some.body.length > 0);
+  for (const p of [few, some, full]) {
+    for (const c of p.coins) assert.ok(Math.hypot(c.x, c.z) <= 0.43, 'stays on its tile');
+    for (const l of p.body) assert.ok(l.w <= 0.95 && l.y < p.height);
+  }
+  const reach = (p) => Math.max(...p.coins.map((c) => Math.hypot(c.x, c.z)));
+  assert.ok(reach(full) > reach(few));
+  assert.deepEqual(goldPile(18, 7), goldPile(18, 7));
+  assert.notDeepEqual(goldPile(18, 7).coins, goldPile(18, 8).coins);
+  assert.equal(goldPile(200, 1).coins.length, PILE_FULL, 'coins drawn are capped');
 });

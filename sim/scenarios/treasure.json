@@ -23,5 +23,10 @@
   {"ticks": 1},
   {"expect": {"path": "tile.19.14.level", "eq": 2}},
   {"expect": {"path": "tile.19.14.gold", "eq": 6}},
+  {"wheel": [19, 14, -120]},
+  {"wheel": [19, 14, -120]},
+  {"wheel": [19, 14, -120]},
+  {"wheel": [19, 14, -120]},
+  {"wheel": [19, 14, -120]},
   {"snapshot": "restocked"}
 ]}

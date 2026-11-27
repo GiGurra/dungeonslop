@@ -122,15 +122,12 @@ export function decor(store) {
           b.push(null, [ex, ht, ez], [dz ? 0.95 : 0.05, 0.05, dx ? 0.95 : 0.05], [0.25, 0.22, 0.2]);
         }
       } else if (t.room === 'treasure' && t.gold) {
-        const n = Math.min(t.gold, 40);
-        for (let i = 0; i < n; i++) {
-          // A pile: coins settle in rings, higher layers nearer the middle.
-          const layer = Math.floor(Math.sqrt(i / 3));
-          const a = hash(x, z, i) * 6.283, r = (0.36 - layer * 0.08) * Math.sqrt(hash(x, z, i + 100));
-          b.push(chain(translate(x + 0.5 + Math.cos(a) * r, 0.02 + layer * 0.045, z + 0.5 + Math.sin(a) * r), rotY(a)),
-            [0, 0, 0], [0.11, 0.04, 0.11], [1.0, 0.78, 0.2], 0.2);
+        const pile = goldPile(t.gold, x * 131 + z);
+        for (const l of pile.body) b.push(null, [x + 0.5, l.y, z + 0.5], [l.w, l.h, l.w], GOLD_BODY, 0.15);
+        for (const c of pile.coins) {
+          b.push(chain(translate(x + 0.5 + c.x, c.y, z + 0.5 + c.z), rotY(c.yaw), rotX(c.tilt)), [0, 0, 0], [0.11, 0.035, 0.11], GOLD_COIN, 0.2);
         }
-        if (n > 0) lights.push({ p: [x + 0.5, 0.4, z + 0.5], r: 1.6, col: [0.5, 0.38, 0.08], flicker: 0 });
+        lights.push({ p: [x + 0.5, 0.3 + pile.height, z + 0.5], r: 1.2 + 1.6 * pile.k, col: [0.5, 0.38, 0.08], flicker: 0 });
       } else if (t.room === 'library') {
         library(b, lights, x, z, lv, tile);
       } else if (t.room === 'golem') {
@@ -139,6 +136,35 @@ export function decor(store) {
     }
   }
   return { boxes: b, lights };
+}
+
+const GOLD_COIN = [1.0, 0.78, 0.2], GOLD_BODY = [0.85, 0.62, 0.14];
+export const PILE_FULL = 54; // the most coins a treasure tile holds (sim: 6 per level, L9)
+
+// goldPile: a treasure tile's heap of n coins, in tile-local units (centre 0, 0):
+// a few coins strewn on the floor grow into a cone, then a big heap that fills the
+// tile. {k: 0..1 how full, height, body: stepped gold layers under the coins
+// [{y, w, h}], coins: [{x, y, z, yaw, tilt}] on the heap's surface}. Seeded (seed:
+// the tile), so a heap only changes when its coin count does.
+export function goldPile(n, seed) {
+  const k = Math.min(1, Math.max(0, n) / PILE_FULL);
+  const R = 0.16 + 0.26 * Math.sqrt(k); // the heap's foot
+  const H = 0.03 + 0.5 * k ** 0.8; // its peak
+  const surf = (r) => H * Math.max(0, 1 - r / R); // a cone
+  const body = [];
+  const L = n >= 12 ? Math.round(3 + 7 * k) : 0; // small piles are just coins
+  for (let i = 0; i < L; i++) {
+    const h0 = (H * i) / L, h1 = (H * (i + 1)) / L;
+    body.push({ y: (h0 + h1) / 2 - 0.02, w: 2 * R * (1 - h1 / H) + 0.06, h: h1 - h0 });
+  }
+  const coins = [];
+  const shown = Math.min(n, PILE_FULL); // the body carries the bulk under them
+  for (let i = 0; i < shown; i++) {
+    const a = hash(seed, i, 41) * 6.283, r = R * Math.sqrt(hash(seed, i, 42));
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    coins.push({ x, z, y: surf(r) + 0.02, yaw: a, tilt: (hash(seed, i, 43) - 0.5) * (0.3 + 1.2 * k) });
+  }
+  return { k, height: H, body, coins };
 }
 
 const BOOKS = [[0.5, 0.12, 0.1], [0.15, 0.3, 0.15], [0.12, 0.18, 0.45], [0.55, 0.45, 0.2], [0.35, 0.15, 0.4]];
