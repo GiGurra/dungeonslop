@@ -40,16 +40,26 @@ import (
 //	  {"ticks": 10},                         10 server ticks, each followed by its 100 ms of frames
 //	  {"frames": 50},                        50 ms of frames, no server time
 //	  {"key": "3"},                          a real key press (keyDown + keyUp)
+//	  {"key": "w", "hold": 300},             ... held for 300 ms of frames (the camera keys)
 //	  {"click": ".tools button", "text": "Pen"}   a real click on the first match (containing text)
+//	  {"click": "input", "at": [0.1, 0.5]}  ... at that fraction of its box (default the center)
 //	  {"clickAt": [640, 360]},               a real click at viewport px
 //	  {"drag": [[23, 16], [25, 16]]},        a real left-button drag from tile to tile (centers)
+//	  {"drag": [[20, 16], [22, 16]], "button": "right"}   ... with another button (pan)
+//	  {"wheel": [20, 16, -120]},             a real wheel event over a tile (deltaY < 0: zoom in)
 //	  {"clickTile": [21, 16]},               a real click on a tile's center
 //	  {"clickHero": 5},                      move onto hero 5 where it is drawn, then click
-//	  {"call": "send", "args": [{...}]},     any window.__ds method (web/game/testapi.js)
+//	  {"call": "send", "args": [{...}]},     any window.__ds method (web/game/testapi.js); a call is
+//	                                         not player input, so it covers no registry action
 //	  {"expect": {"path": "mana", "eq": 400}},   assert on __ds.state() (query.go)
 //	  {"until": {"path": "heroes.#", "eq": 1}, "max": 300}  tick until it holds (max ticks, default 600)
 //	  {"snapshot": "name"}                   PNG + state JSON
 //	]}
+//
+// The UI action registry (web/game/actions.js): a full run (no scenario names) fails
+// when an action has no passing scenario that performed it with real input, unless
+// sim/registry-exempt.json exempts it with a reason. Any step fails when the page
+// shows a button or input without a data-action (it would escape the registry).
 type Scenario struct {
 	Description string `json:"description"`
 	Seed        uint32 `json:"seed"`
@@ -61,10 +71,14 @@ type Step struct {
 	Ticks     int         `json:"ticks,omitempty"`
 	Frames    int         `json:"frames,omitempty"`
 	Key       string      `json:"key,omitempty"`
+	Hold      int         `json:"hold,omitempty"` // with key: ms held
 	Click     string      `json:"click,omitempty"`
 	Text      string      `json:"text,omitempty"` // with click
+	At        []float64   `json:"at,omitempty"`   // with click: where in its box, [fx, fy] (default the center)
 	ClickAt   []float64   `json:"clickAt,omitempty"`
 	Drag      [][]float64 `json:"drag,omitempty"`
+	Button    string      `json:"button,omitempty"` // with drag: left (default), right, middle
+	Wheel     []float64   `json:"wheel,omitempty"`
 	ClickTile []float64   `json:"clickTile,omitempty"`
 	ClickHero int         `json:"clickHero,omitempty"`
 	Call      string      `json:"call,omitempty"`
@@ -88,6 +102,7 @@ func (s Step) actions() []string {
 	add(s.Click != "", "click")
 	add(s.ClickAt != nil, "clickAt")
 	add(s.Drag != nil, "drag")
+	add(s.Wheel != nil, "wheel")
 	add(s.ClickTile != nil, "clickTile")
 	add(s.ClickHero != 0, "clickHero")
 	add(s.Call != "", "call")
@@ -108,8 +123,18 @@ func (sc Scenario) validate() error {
 		switch {
 		case s.Text != "" && s.Click == "":
 			return fmt.Errorf("step %d: text goes with click", i+1)
+		case s.At != nil && (s.Click == "" || len(s.At) != 2):
+			return fmt.Errorf("step %d: at goes with click, as [fx, fy]", i+1)
 		case s.Max != 0 && s.Until == nil:
 			return fmt.Errorf("step %d: max goes with until", i+1)
+		case s.Hold != 0 && s.Key == "":
+			return fmt.Errorf("step %d: hold goes with key", i+1)
+		case s.Button != "" && s.Drag == nil:
+			return fmt.Errorf("step %d: button goes with drag", i+1)
+		case s.Button != "" && s.Button != "left" && s.Button != "right" && s.Button != "middle":
+			return fmt.Errorf("step %d: button %q: want left, right or middle", i+1, s.Button)
+		case s.Wheel != nil && len(s.Wheel) != 3:
+			return fmt.Errorf("step %d: wheel wants [x, y, deltaY]", i+1)
 		case s.ClickAt != nil && len(s.ClickAt) != 2, s.ClickTile != nil && len(s.ClickTile) != 2:
 			return fmt.Errorf("step %d: want [x, y]", i+1)
 		case s.Drag != nil && (len(s.Drag) != 2 || len(s.Drag[0]) != 2 || len(s.Drag[1]) != 2):
@@ -175,9 +200,10 @@ func main() {
 	defer b.close()
 	var failed []string
 	shots := map[string][]string{}
+	reg := &registry{covered: map[string]string{}}
 	for _, n := range names {
 		t0 := time.Now() // wall: report how long a scenario took
-		files, err := runScenario(b, n)
+		files, err := runScenario(b, n, reg)
 		shots[n] = files
 		took := time.Since(t0).Round(time.Millisecond) // wall: report
 		if err != nil {
@@ -188,6 +214,18 @@ func main() {
 		log.Printf("ok   %s (%v)", n, took)
 	}
 	writeIndex(shots)
+	if flag.NArg() == 0 { // the registry needs every scenario
+		exempt, err := loadExempt(filepath.Join(filepath.Dir(*dir), "registry-exempt.json"))
+		if err == nil {
+			err = reg.check(exempt)
+		}
+		if err != nil {
+			log.Printf("FAIL registry: %v", err)
+			failed = append(failed, "registry")
+		} else {
+			log.Printf("ok   registry: %d actions, every one performed by a passing scenario or exempt", len(reg.all))
+		}
+	}
 	if len(failed) > 0 {
 		log.Printf("FAIL: %s", strings.Join(failed, " "))
 		b.close()
@@ -245,9 +283,11 @@ type run struct {
 	out  string
 	n    int      // snapshots written
 	shot []string // PNGs written (relative to *outDir)
+	// The registry as the page reports it: every action, and those done so far.
+	all, done []string
 }
 
-func runScenario(b *browser, name string) ([]string, error) {
+func runScenario(b *browser, name string, reg *registry) ([]string, error) {
 	sc, err := loadScenario(*dir, name)
 	if err != nil {
 		return nil, err
@@ -274,6 +314,9 @@ func runScenario(b *browser, name string) ([]string, error) {
 		if err := r.step(s); err != nil {
 			return r.shot, r.fail(i+1, err)
 		}
+		if err := r.actions(); err != nil {
+			return r.shot, r.fail(i+1, err)
+		}
 		if logs := b.takeLogs(p.session); len(logs) > 0 {
 			for _, l := range logs {
 				if strings.HasPrefix(l, "exception:") {
@@ -283,7 +326,26 @@ func runScenario(b *browser, name string) ([]string, error) {
 			}
 		}
 	}
+	reg.add(name, r.all, r.done)
 	return r.shot, nil
+}
+
+// actions reads the page's registry record (__ds.actions) into r.reg, and fails
+// when a control on the page is not tagged with its action.
+func (r *run) actions() error {
+	var a struct {
+		All      []string `json:"all"`
+		Done     []string `json:"done"`
+		Untagged []string `json:"untagged"`
+	}
+	if err := r.p.eval("__ds.actions()", &a); err != nil {
+		return err
+	}
+	if len(a.Untagged) > 0 {
+		return fmt.Errorf("controls without a data-action (add them to web/game/actions.js): %s", strings.Join(a.Untagged, " | "))
+	}
+	r.all, r.done = a.All, a.Done
+	return nil
 }
 
 // boot waits for the page's test API and the first snapshot, then runs one tick's
@@ -300,7 +362,9 @@ func (r *run) boot() error {
 		}
 		time.Sleep(100 * time.Millisecond) // wall: polls the page load; hang guard 15 s
 	}
-	return r.p.eval("__ds.ready().then(() => __ds.frames(100))", nil)
+	// One drawn frame: the view's first draw sets up the camera (Render3D focuses on
+	// the Heart), so -no-shots runs see the same view as runs with shots.
+	return r.p.eval("__ds.ready().then(() => __ds.frames(100)).then(() => __ds.draw())", nil)
 }
 
 func (r *run) state() (any, error) {
@@ -316,6 +380,14 @@ func (r *run) step(s Step) error {
 		return p.eval(fmt.Sprintf("__ds.step(%d)", s.Ticks), nil)
 	case s.Frames > 0:
 		return p.eval(fmt.Sprintf("__ds.frames(%d)", s.Frames), nil)
+	case s.Key != "" && s.Hold > 0:
+		if err := p.keyEvent("keyDown", s.Key); err != nil {
+			return err
+		}
+		if err := p.eval(fmt.Sprintf("__ds.frames(%d)", s.Hold), nil); err != nil {
+			return err
+		}
+		return p.keyEvent("keyUp", s.Key)
 	case s.Key != "":
 		return p.key(s.Key)
 	case s.Click != "":
@@ -323,13 +395,17 @@ func (r *run) step(s Step) error {
 			X, Y  float64
 			Under string // what a click there would hit instead ("": e itself)
 		}
+		fx, fy := 0.5, 0.5
+		if s.At != nil {
+			fx, fy = s.At[0], s.At[1]
+		}
 		js := fmt.Sprintf(`(() => {
   const e = [...document.querySelectorAll(%q)].find((e) => e.textContent.includes(%q));
   if (!e) return null;
-  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const r = e.getBoundingClientRect(), x = r.left + r.width * %v, y = r.top + r.height * %v;
   const hit = document.elementFromPoint(x, y);
   return { x, y, under: hit && e.contains(hit) ? '' : (hit ? hit.outerHTML.slice(0, 60) : 'nothing') };
-})()`, s.Click, s.Text)
+})()`, s.Click, s.Text, fx, fy)
 		if err := p.eval(js, &at); err != nil {
 			return err
 		}
@@ -362,11 +438,20 @@ func (r *run) step(s Step) error {
 			at   [2]float64
 			down bool
 		}{{"mouseMoved", a, false}, {"mousePressed", a, true}, {"mouseMoved", z, true}, {"mouseReleased", z, false}} {
-			if err := p.mouse(e.typ, e.at[0], e.at[1], e.down); err != nil {
+			if err := p.mouseButton(e.typ, e.at[0], e.at[1], e.down, s.Button); err != nil {
 				return err
 			}
 		}
 		return nil
+	case s.Wheel != nil:
+		at, err := r.screen(s.Wheel[:2])
+		if err != nil {
+			return err
+		}
+		if err := p.mouse("mouseMoved", at[0], at[1], false); err != nil {
+			return err
+		}
+		return p.b.call(p.session, "Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": at[0], "y": at[1], "deltaX": 0, "deltaY": s.Wheel[2]}, nil)
 	case s.ClickHero != 0:
 		var at *struct{ X, Y float64 }
 		if err := p.eval(fmt.Sprintf("__ds.heroScreen(%d)", s.ClickHero), &at); err != nil {
@@ -377,11 +462,11 @@ func (r *run) step(s Step) error {
 		}
 		return r.clickView(at.X, at.Y)
 	case s.Call != "":
-		args, err := json.Marshal(s.Args)
+		js, err := callExpr(s.Call, s.Args)
 		if err != nil {
 			return err
 		}
-		return p.eval(fmt.Sprintf("__ds[%q](...%s)", s.Call, args), nil)
+		return p.eval(js, nil)
 	case s.Expect != nil:
 		st, err := r.state()
 		if err != nil {
@@ -419,11 +504,26 @@ func (r *run) step(s Step) error {
 	return errors.New("empty step")
 }
 
-// screen is the viewport position of tile t's center.
+// screen is a viewport point where a click picks tile t (its center when the view
+// shows it there: __ds.tileScreen). A tile the view hides is an error.
 func (r *run) screen(t []float64) ([2]float64, error) {
-	var at struct{ X, Y float64 }
-	err := r.p.eval(fmt.Sprintf("__ds.screen(%v, %v)", t[0]+0.5, t[1]+0.5), &at)
-	return [2]float64{at.X, at.Y}, err
+	var at *struct{ X, Y float64 }
+	if err := r.p.eval(fmt.Sprintf("__ds.tileScreen(%v, %v)", t[0], t[1]), &at); err != nil {
+		return [2]float64{}, err
+	}
+	if at == nil {
+		return [2]float64{}, fmt.Errorf("tile %v,%v is not visible in the view (behind a wall, or off screen)", t[0], t[1])
+	}
+	return [2]float64{at.X, at.Y}, nil
+}
+
+// callExpr is the page expression for {"call": name, "args": [...]}: no args is ().
+func callExpr(name string, args []any) (string, error) {
+	if args == nil {
+		args = []any{}
+	}
+	b, err := json.Marshal(args)
+	return fmt.Sprintf("__ds[%q](...%s)", name, b), err
 }
 
 // clickView clicks the game view at (x, y): it fails if a HUD element is on top

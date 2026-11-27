@@ -17,10 +17,19 @@ export class Store {
   }
 
   // apply takes a snapshot message, received at time now (ms, the frame clock).
+  // A paused game's snapshots repeat the tick: they still carry what the keeper
+  // changed (the speed), so they replace cur, but keep prev and the frame clock
+  // (nothing moved) and their events (none: no step ran) out of the log.
   apply(snap, now) {
-    if (this.cur && snap.tick <= this.cur.tick) return false; // old or duplicate
+    if (this.cur && snap.tick < this.cur.tick) return false; // old
+    const same = this.cur && snap.tick === this.cur.tick;
     if (snap.tiles) this.tiles = snap.tiles.map(decode);
     for (const [i, g] of snap.gold || []) if (this.tiles[i]) this.tiles[i].gold = g;
+    if (same) {
+      this.cur = snap;
+      for (const f of this.listeners) f(snap);
+      return true;
+    }
     this.prev = this.cur;
     this.cur = snap;
     this.curAt = now;

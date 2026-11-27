@@ -27,8 +27,25 @@ test('keeps tiles when a snapshot omits them, drops old snapshots', () => {
   s.apply(snap(1, 500, { tiles: [1, 2] }), 0);
   s.apply(snap(2, 500), 100);
   assert.equal(s.tile(1, 0).kind, 'floor');
-  assert.equal(s.apply(snap(2, 900), 200), false);
+  assert.equal(s.apply(snap(1, 900), 200), false);
   assert.equal(s.cur.heroes[0].x, 500);
+});
+
+// Paused, the server's snapshots repeat the tick; the speed in them must still land
+// (the HUD's pause button showed the old speed forever).
+test('a repeated tick (paused) updates cur, keeps prev, the clock and the log', () => {
+  const s = new Store();
+  let seen = 0;
+  s.listeners.add(() => seen++);
+  s.apply(snap(1, 500, { tiles: [1, 2], speed: 1 }), 0);
+  s.apply(snap(2, 1500, { speed: 1, events: [{ t: 'arrive', hero: 5 }] }), 100);
+  assert.equal(s.apply(snap(2, 1500, { speed: 0, events: [{ t: 'arrive', hero: 5 }] }), 150), true);
+  assert.equal(s.cur.speed, 0);
+  assert.equal(s.prev.tick, 1);
+  assert.equal(s.curAt, 100);
+  assert.equal(s.log.length, 1);
+  assert.equal(seen, 3);
+  assert.equal(s.tile(1, 0).kind, 'floor');
 });
 
 test('tool commands', () => {

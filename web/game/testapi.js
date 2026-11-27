@@ -5,13 +5,31 @@
 // injected before the page loads) the frames run on game time too: 100 ms of frames
 // per tick, so interpolation is the same on every run. Nothing here changes a rule.
 import { TICK_MS } from './state.js';
+import { actionList, BOUND_KEYS, keyName } from './actions.js';
 
 // stateOf is what assertions read: the latest snapshot, its tiles decoded (tile x,y at
 // tiles[y*w+x]), and the client's own state (tool, camera, the hand's hero).
-export function stateOf(store, ui, cam) {
+export function stateOf(store, ui, cam, audio) {
   const s = store.cur;
   if (!s) return null;
-  return { ...s, tiles: store.tiles, ui: { tool: ui.tool, hover: ui.hover, cursor: ui.cursor }, cam: { ...cam } };
+  return { ...s, tiles: store.tiles, ui: { tool: ui.tool, hover: ui.hover, cursor: ui.cursor, relicsSeen: ui.relicsSeen || 0 }, cam: { ...cam }, audio: audio?.() || null };
+}
+
+// tilePoint: see tileScreen. toScreen maps tiles to viewport px; pickTile maps
+// canvas px to the picked tile ({x, y}, or undefined).
+export function tilePoint(x, y, toScreen, pickTile, canvas) {
+  const center = toScreen(x + 0.5, y + 0.5);
+  if (!canvas || !canvas.getBoundingClientRect) return center;
+  const r = canvas.getBoundingClientRect();
+  const hits = (p) => { const t = pickTile(p.x - r.left, p.y - r.top); return t && t.x === x && t.y === y; };
+  if (hits(center)) return center;
+  for (const fy of [0.2, 0.35, 0.65, 0.8, 0.5]) {
+    for (const fx of [0.5, 0.2, 0.8, 0.35, 0.65]) {
+      const p = toScreen(x + fx, y + fy);
+      if (hits(p)) return p;
+    }
+  }
+  return null;
 }
 
 // heroPoint: from where a hero's feet are drawn (viewport px), the first point up
@@ -26,6 +44,28 @@ export function heroPoint(feet, id, pickHero, canvas) {
   return null;
 }
 
+// recordActions records the registry ids that trusted (real) input performs on the
+// page: clicks and input on tagged controls, bound keys, the mouse on the view.
+export function recordActions(doc, canvas, ui) {
+  const done = new Set();
+  if (!doc) return done;
+  const bound = new Set(BOUND_KEYS.map(keyName));
+  const tagged = (ev) => {
+    const a = ev.isTrusted && ev.target.closest?.('[data-action]');
+    if (a) done.add(a.dataset.action);
+  };
+  doc.addEventListener('click', tagged, true);
+  doc.addEventListener('input', tagged, true);
+  doc.defaultView?.addEventListener('keydown', (ev) => {
+    if (ev.isTrusted && bound.has(keyName(ev.key))) done.add(`key:${keyName(ev.key)}`);
+  }, true);
+  canvas?.addEventListener('mousedown', (ev) => {
+    if (ev.isTrusted) done.add(ev.button === 0 ? `use:${ui.tool}` : 'mouse:pan');
+  }, true);
+  canvas?.addEventListener('wheel', (ev) => { if (ev.isTrusted) done.add('mouse:zoom'); }, true);
+  return done;
+}
+
 export function install(d) {
   const { store, ui, cam, view, toScreen, send, onMsg } = d;
   const waiters = []; // [pred, resolve]
@@ -36,6 +76,9 @@ export function install(d) {
   });
   const next = (pred) => new Promise((ok) => waiters.push([pred, ok]));
   const vclock = () => window.__vclock;
+  let audio = null; // the sound module's getVolume, once loaded (main.js loads it)
+  import('../assets/sounds/index.js').then((m) => { audio = m.getVolume; }, () => {});
+  const done = recordActions(globalThis.document, view.canvas, ui);
 
   const api = {
     // ready resolves once the first snapshot is in.
@@ -43,7 +86,16 @@ export function install(d) {
       if (!store.cur) await next(() => !!store.cur);
       return true;
     },
-    state: () => stateOf(store, ui, cam),
+    state: () => stateOf(store, ui, cam, audio),
+    // actions: the registry (actions.js), what real input has done on this page, and
+    // any button or input not tagged with a data-action (it would escape the registry).
+    actions() {
+      const untagged = [...(globalThis.document?.querySelectorAll('button, input, select, textarea, a[href]') || [])]
+        .filter((e) => !e.closest('[data-action]')).map((e) => e.outerHTML.slice(0, 80));
+      return { all: actionList(), done: [...done].sort(), untagged };
+    },
+    // grant gives the dungeon artifact n (a test-mode setup message: --test only).
+    grant(n) { send({ t: 'grant', n }); return true; },
     // step runs n server ticks (needs --test) and, after each, a tick of frames.
     async step(n = 1) {
       for (let i = 0; i < n; i++) {
@@ -64,6 +116,12 @@ export function install(d) {
     setTool(id) { ui.setTool(id); return true; },
     // screen: a point in tiles (float) in viewport px, for real mouse input.
     screen(x, y) { return toScreen(x, y); },
+    // tileScreen: a point in viewport px where a click picks tile x,y (the center
+    // if the view says so, else the first of a grid of points inside it; null: the
+    // tile is hidden, e.g. behind a wall). A view without pick takes the center.
+    tileScreen(x, y) {
+      return tilePoint(x, y, toScreen, (px, py) => view.pick?.(px, py, store, d.now())?.t, view.canvas);
+    },
     // heroScreen: a point in viewport px where a click hits hero id now (null: none).
     heroScreen(id) {
       const p = store.pos('heroes', id, d.now());

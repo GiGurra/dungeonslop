@@ -48,7 +48,7 @@ export function mountAudio({ store, ui, parent = document.body, seed = 1 }) {
   // The control: a mute toggle and a volume slider, top right.
   const el = document.createElement('div');
   el.className = 'audio panel';
-  el.innerHTML = '<button title="Mute (M)"></button><input type="range" min="0" max="1" step="0.05" title="Volume">';
+  el.innerHTML = '<button title="Mute (M)" data-action="button:mute"></button><input type="range" min="0" max="1" step="0.05" title="Volume" data-action="input:volume">';
   const btn = el.querySelector('button'), range = el.querySelector('input');
   const show = () => {
     const v = getVolume();

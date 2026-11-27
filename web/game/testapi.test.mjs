@@ -50,3 +50,43 @@ test('heroPoint: the first point up from the feet that picks the hero', async ()
   assert.equal(heroPoint({ x: 110, y: 100 }, 6, pick, canvas), null);
   assert.deepEqual(heroPoint({ x: 1, y: 2 }, 5, pick, null), { x: 1, y: 2 });
 });
+
+// A stand-in event target: listeners by type, events dispatched by hand.
+class Target {
+  constructor() { this.ls = {}; }
+  addEventListener(t, f) { (this.ls[t] ||= []).push(f); }
+  fire(t, ev) { for (const f of this.ls[t] || []) f(ev); }
+}
+
+test('recordActions: trusted input only, tagged controls, bound keys, the view', async () => {
+  const { recordActions } = await import('./testapi.js');
+  const doc = new Target(), win = new Target(), canvas = new Target();
+  doc.defaultView = win;
+  const ui = { tool: 'pen' };
+  const done = recordActions(doc, canvas, ui);
+  const button = (action) => ({ closest: () => (action ? { dataset: { action } } : null) });
+  doc.fire('click', { isTrusted: true, target: button('speed:2') });
+  doc.fire('click', { isTrusted: false, target: button('speed:4') }); // a script's click
+  doc.fire('click', { isTrusted: true, target: button(null) });
+  doc.fire('input', { isTrusted: true, target: button('input:volume') });
+  win.fire('keydown', { isTrusted: true, key: 'W' });
+  win.fire('keydown', { isTrusted: true, key: 'x' }); // not bound
+  canvas.fire('mousedown', { isTrusted: true, button: 0 });
+  canvas.fire('mousedown', { isTrusted: true, button: 2 });
+  canvas.fire('wheel', { isTrusted: true });
+  assert.deepEqual([...done].sort(), ['input:volume', 'key:w', 'mouse:pan', 'mouse:zoom', 'speed:2', 'use:pen']);
+  assert.equal(recordActions(undefined, canvas, ui).size, 0);
+});
+
+test('tilePoint: the center when it picks the tile, else a visible point inside, else null', async () => {
+  const { tilePoint } = await import('./testapi.js');
+  const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+  const toScreen = (fx, fy) => ({ x: fx * 10, y: fy * 10 });
+  const floorPick = (px, py) => ({ x: Math.floor(px / 10), y: Math.floor(py / 10) });
+  assert.deepEqual(tilePoint(3, 4, toScreen, floorPick, canvas), { x: 35, y: 45 });
+  // the lower part of tile 3,4 is hidden behind the wall of row 5
+  const wallPick = (px, py) => ({ x: Math.floor(px / 10), y: py >= 43 ? 5 : Math.floor(py / 10) });
+  assert.deepEqual(tilePoint(3, 4, toScreen, wallPick, canvas), { x: 35, y: 42 });
+  assert.equal(tilePoint(3, 4, toScreen, () => undefined, canvas), null);
+  assert.deepEqual(tilePoint(3, 4, toScreen, floorPick, null), { x: 35, y: 45 });
+});

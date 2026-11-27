@@ -390,13 +390,48 @@ func (p *page) mouse(typ string, x, y float64, down bool) error {
 // key presses and releases one key (a printable one: its text is the key).
 func (p *page) key(k string) error {
 	for _, typ := range []string{"keyDown", "keyUp"} {
-		m := map[string]any{"type": typ, "key": k}
-		if typ == "keyDown" && len([]rune(k)) == 1 {
-			m["text"] = k
-		}
-		if err := p.b.call(p.session, "Input.dispatchKeyEvent", m, nil); err != nil {
+		if err := p.keyEvent(typ, k); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// mouseButton is mouse with a button by name (left, right, middle; "": left).
+func (p *page) mouseButton(typ string, x, y float64, down bool, button string) error {
+	if button == "" || button == "left" {
+		return p.mouse(typ, x, y, down)
+	}
+	mask := map[string]int{"right": 2, "middle": 4}[button]
+	m := map[string]any{"type": typ, "x": x, "y": y, "button": button, "buttons": mask}
+	if typ == "mouseMoved" && !down {
+		m["button"], m["buttons"] = "none", 0
+	}
+	if typ == "mousePressed" || typ == "mouseReleased" {
+		m["clickCount"] = 1
+	}
+	if typ == "mouseReleased" {
+		m["buttons"] = 0
+	}
+	return p.b.call(p.session, "Input.dispatchMouseEvent", m, nil)
+}
+
+// keyEvent sends one key event (keyDown or keyUp).
+func (p *page) keyEvent(typ, k string) error {
+	m := map[string]any{"type": typ, "key": k}
+	if code, ok := keyCodes[k]; ok {
+		m["code"], m["windowsVirtualKeyCode"] = code.code, code.vk
+	}
+	if typ == "keyDown" && len([]rune(k)) == 1 {
+		m["text"] = k
+	}
+	return p.b.call(p.session, "Input.dispatchKeyEvent", m, nil)
+}
+
+// keyCodes: the non-printable keys scenarios press.
+var keyCodes = map[string]struct {
+	code string
+	vk   int
+}{
+	"ArrowLeft": {"ArrowLeft", 37}, "ArrowUp": {"ArrowUp", 38}, "ArrowRight": {"ArrowRight", 39}, "ArrowDown": {"ArrowDown", 40},
 }

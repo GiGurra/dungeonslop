@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 
 	"github.com/gigurra/dungeonslop/internal/sim"
 	"github.com/gorilla/websocket"
@@ -153,6 +154,12 @@ func (s *Session) Serve(c *websocket.Conn, ticks <-chan struct{}) {
 				}
 				continue
 			}
+			if m.T == "grant" {
+				if s.Manual {
+					s.Grant(m.N)
+				}
+				continue
+			}
 			s.Handle(m)
 		case _, ok := <-ticks:
 			if !ok {
@@ -164,6 +171,16 @@ func (s *Session) Serve(c *websocket.Conn, ticks <-chan struct{}) {
 			}
 		}
 	}
+}
+
+// Grant is test-mode setup ("grant", --test sessions only): the dungeon has found
+// artifact n (sim.Artifacts), as if dug up, so a scenario can reach what it unlocks
+// without digging forty rows. It takes effect at the next tick.
+func (s *Session) Grant(n int) {
+	if n < 0 || n >= len(sim.Artifacts) || slices.Contains(s.W.Found, n) {
+		return
+	}
+	s.W.Found = append(s.W.Found, n)
 }
 
 // manualTicks runs n clock ticks for the client (Manual), each snapshot sent as the

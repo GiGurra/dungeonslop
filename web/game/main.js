@@ -109,7 +109,7 @@ const keys = new Set(); // held keys, for the camera (WASD/arrows, Q/E)
 window.addEventListener('keydown', (ev) => {
   const t = TOOLS.find((x) => x.key === ev.key);
   if (t) ui.setTool(t.id);
-  if (ev.key === ' ') ui.setSpeed(store.cur?.speed ? 0 : 1);
+  if (ev.key === ' ') { ev.preventDefault(); ui.setSpeed(store.cur?.speed ? 0 : 1); } // not also a click on a focused HUD button
   keys.add(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
 });
 window.addEventListener('keyup', (ev) => keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key));

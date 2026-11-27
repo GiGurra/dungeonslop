@@ -33,6 +33,11 @@ func TestValidate(t *testing.T) {
 		"bad drag":     {Steps: []Step{{Drag: [][]float64{{1, 2}}}, {Expect: &ok}}},
 		"bad tile":     {Steps: []Step{{ClickTile: []float64{1}}, {Expect: &ok}}},
 		"bad clickAt:": {Steps: []Step{{ClickAt: []float64{1, 2, 3}}, {Expect: &ok}}},
+		"stray at":     {Steps: []Step{{Key: "1", At: []float64{0, 0}}, {Expect: &ok}}},
+		"stray hold":   {Steps: []Step{{Ticks: 1, Hold: 5}, {Expect: &ok}}},
+		"stray button": {Steps: []Step{{Ticks: 1, Button: "right"}, {Expect: &ok}}},
+		"bad button":   {Steps: []Step{{Drag: [][]float64{{1, 2}, {3, 4}}, Button: "left-ish"}, {Expect: &ok}}},
+		"bad wheel":    {Steps: []Step{{Wheel: []float64{1, 2}}, {Expect: &ok}}},
 	} {
 		if sc.validate() == nil {
 			t.Errorf("%s: accepted", name)
@@ -90,5 +95,46 @@ func TestVClock(t *testing.T) {
 func TestVClockNotServed(t *testing.T) {
 	if strings.Contains(vclockJS, "export ") || !strings.Contains(vclockJS, "__vclock") {
 		t.Fatal("vclock.js should be a classic script defining __vclock")
+	}
+}
+
+// A call without args calls with none (render's {"call": "draw"} threw: null is not iterable).
+func TestCallExpr(t *testing.T) {
+	for _, c := range []struct {
+		args []any
+		want string
+	}{
+		{nil, `__ds["draw"](...[])`},
+		{[]any{}, `__ds["draw"](...[])`},
+		{[]any{1.0, "x"}, `__ds["draw"](...[1,"x"])`},
+	} {
+		if got, err := callExpr("draw", c.args); err != nil || got != c.want {
+			t.Errorf("callExpr(draw, %v) = %s, %v; want %s", c.args, got, err, c.want)
+		}
+	}
+}
+
+func TestRegistryCheck(t *testing.T) {
+	g := &registry{covered: map[string]string{}}
+	g.add("a", []string{"x", "y", "z"}, []string{"x"})
+	g.add("b", []string{"x", "y", "z"}, []string{"y"})
+	if g.covered["x"] != "a" || g.covered["y"] != "b" {
+		t.Fatalf("covered %v", g.covered)
+	}
+	if err := g.check(map[string]string{"z": "why"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, ex := range map[string]map[string]string{
+		"missing":       {},
+		"no reason":     {"z": " "},
+		"covered":       {"z": "why", "x": "why"},
+		"no such thing": {"z": "why", "q": "why"},
+	} {
+		if g.check(ex) == nil {
+			t.Errorf("%s: passed", name)
+		}
+	}
+	if (&registry{covered: map[string]string{}}).check(nil) == nil {
+		t.Error("an empty registry passed")
 	}
 }

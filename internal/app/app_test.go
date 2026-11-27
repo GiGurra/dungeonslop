@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -145,5 +146,42 @@ func TestTickIgnoredWithoutTestClock(t *testing.T) {
 	tick <- struct{}{}
 	if err := c.ReadJSON(&s); err != nil || s.T != "snap" || s.Tick != 2 {
 		t.Fatalf("after a client tick request: %v %q tick %d, want snap at tick 2", err, s.T, s.Tick)
+	}
+}
+
+// "grant" is test-mode setup: an artifact found, its room unlocked. Ignored otherwise.
+func TestGrantOnlyInTestMode(t *testing.T) {
+	read := func(c *websocket.Conn) (m struct {
+		T      string   `json:"t"`
+		Locked []string `json:"locked"`
+		Found  []any    `json:"found"`
+	}) {
+		for {
+			if err := c.ReadJSON(&m); err != nil {
+				t.Fatal(err)
+			}
+			if m.T == "snap" {
+				return m
+			}
+		}
+	}
+	c := dialTest(t, Options{TestClock: true})
+	read(c)
+	c.WriteJSON(In{T: "grant", N: 1})
+	c.WriteJSON(In{T: "grant", N: 1})  // twice: still once
+	c.WriteJSON(In{T: "grant", N: 99}) // no such artifact
+	c.WriteJSON(In{T: "tick", N: 1})
+	if m := read(c); len(m.Found) != 1 || slices.Contains(m.Locked, "library") || !slices.Contains(m.Locked, "golem") {
+		t.Fatalf("after grant 1: found %v, locked %v", m.Found, m.Locked)
+	}
+
+	tick := make(chan struct{})
+	c = dialTest(t, Options{Ticks: func() (<-chan struct{}, func()) { return tick, func() {} }})
+	read(c)
+	c.WriteJSON(In{T: "grant", N: 1})
+	c.WriteJSON(In{T: "speed", Speed: 1})
+	tick <- struct{}{}
+	if m := read(c); len(m.Found) != 0 {
+		t.Fatalf("granted without --test: %v", m.Found)
 	}
 }

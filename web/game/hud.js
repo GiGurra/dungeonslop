@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { heroStatus } from './herotext.js';
 import { TOOLS, locked } from './tools.js';
+import { SPEEDS } from './actions.js';
 
 const html = htm.bind(h);
 
@@ -50,7 +51,7 @@ function Hud({ store, ui }) {
       <span>Visits ${s.stats.visits} · Deaths ${s.stats.deaths}</span>
       <span title="dig deeper for relics: each one lets rooms go higher">Relics ${s.found.length} · rooms up to L${s.maxLevel}</span>
       <span>
-        ${[0, 1, 2, 4].map((v) => html`<button class=${s.speed === v ? 'on' : ''} onClick=${() => ui.setSpeed(v)}>${v ? v + 'x' : '❚❚'}</button>`)}
+        ${SPEEDS.map((v) => html`<button class=${s.speed === v ? 'on' : ''} data-action=${`speed:${v}`} onClick=${() => ui.setSpeed(v)}>${v ? v + 'x' : '❚❚'}</button>`)}
       </span>
     </div>
     <div class="heroes panel">
@@ -59,7 +60,7 @@ function Hud({ store, ui }) {
         <div class=${'hero ' + x.state + (ui.hover === x.id ? ' hover' : '')}>
           <span>${x.name}</span>
           ${x.state === 'dead'
-            ? html`<button title="bring them back (they'll remember)" onClick=${() => ui.send({ t: 'cmd', cmd: { t: 'resurrect', id: x.id } })}>Resurrect ${50 * x.lvl}</button>`
+            ? html`<button title="bring them back (they'll remember)" data-action="button:resurrect" onClick=${() => ui.send({ t: 'cmd', cmd: { t: 'resurrect', id: x.id } })}>Resurrect ${50 * x.lvl}</button>`
             : html`<span title=${`dares rooms up to L${x.reach}`}>L${x.lvl} ${x.state === 'gone' ? '☠' : `${x.hp}/${x.maxHp}`}</span>`}
           <small class="status">${heroStatus(x, store)}</small>
         </div>`)}
@@ -69,12 +70,12 @@ function Hud({ store, ui }) {
         <b>${s.found[s.found.length - 1].name}</b>
         <p>${s.found[s.found.length - 1].lore}</p>
         ${s.found[s.found.length - 1].unlock && html`<p class="hint">Unlocked: ${s.found[s.found.length - 1].unlock}. Rooms now go up to level ${s.maxLevel}.</p>`}
-        <button onClick=${() => { ui.relicsSeen = s.found.length; ui.changed(); }}>Hmm.</button>
+        <button data-action="button:relics" onClick=${() => { ui.relicsSeen = s.found.length; ui.changed(); }}>Hmm.</button>
       </div>`}
     ${lines.length > 0 && html`<div class="log panel">${lines.map((l) => html`<div class=${l.t}>${l.text}</div>`)}</div>`}
     <div class="tools">
       ${TOOLS.filter((t) => !locked(t.id, s)).map((t) => html`
-        <button class=${ui.tool === t.id ? 'on' : ''} title=${t.hint} onClick=${() => ui.setTool(t.id)}>
+        <button class=${ui.tool === t.id ? 'on' : ''} title=${t.hint} data-action=${`toolbar:${t.id}`} onClick=${() => ui.setTool(t.id)}>
           ${t.key} ${t.label}${t.cost ? html`<small>${t.cost}</small>` : ''}
         </button>`)}
     </div>`;

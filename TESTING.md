@@ -22,6 +22,21 @@ named `ci`. The `sim` job uploads `out/snapshots` as the `sim-snapshots` artifac
    (`expect` / `until`); a `snapshot` (PNG + state JSON) is for eyes, not for checks.
    No assertion reads pixels, so the renderer can change freely under them.
 
+## The UI action registry
+
+`web/game/actions.js` lists every way a player acts: each tool used on the map
+(`use:<tool>`), its toolbar button (`toolbar:<tool>`) and key (`key:<k>`), the speed
+buttons (`speed:<n>`) and Space, the camera keys, mouse pan and zoom, mute (button and
+`M`), the volume slider, the resurrect button and the relic card. The HUD tags each
+control with `data-action="<id>"`; the test API records what **real** (trusted) input
+reaches, so a `call` covers nothing. A full `go run ./cmd/sim` (no names) fails unless
+every action was performed by a passing scenario, or is exempt with a reason in
+`sim/registry-exempt.json` (`{"<id>": "<why>"}`; a stale exemption fails too). Any step
+fails while the page shows a button or input without a `data-action`. A new control:
+tag it, add its id to actions.js, and add a scenario that uses it and asserts the
+effect. Locked rooms are reached with `{"call": "grant", "args": [n]}`: artifact n, as
+if dug up (`--test` sessions only, like the clock).
+
 ## Lockstep: who drives the clock
 
 Test mode changes only who drives the clock, never a rule or the pacing:
@@ -42,6 +57,7 @@ Test mode changes only who drives the clock, never a rule or the pacing:
 - **Drawing**: cmd/sim pages set `window.__dsNoDraw`, so frames skip the GPU draw
   (software GL in headless Chrome costs whole cores a frame); a `snapshot` draws one
   frame (`__ds.draw`). Everything else a frame does (picking, the camera) still runs.
+  Boot draws one frame, since the view's first draw sets up the camera.
 
 Two runs of `go run ./cmd/sim -no-shots -out A` and `-out B` write identical state JSON.
 
@@ -71,4 +87,5 @@ scenario; console warnings are logged. `-no-shots` writes only the JSON.
   game time (`until`), never on wall time.
 - A `click`, `clickTile` or `clickHero` fails if something else would get the click
   there, e.g. a HUD panel over the view (a player could not click it either).
-  `clickHero` clicks where the view's `pick` finds the hero, as a player would.
+  `clickHero` clicks where the view's `pick` finds the hero, and tile steps where it
+  finds the tile, as a player would; a tile the view hides (behind a wall) fails.

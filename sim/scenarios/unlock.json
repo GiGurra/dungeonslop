@@ -1,0 +1,31 @@
+{"description": "relics unlock the library and the golem forge: the relic card, both by toolbar and key, both built", "seed": 1, "steps": [
+  {"expect": {"path": "locked.#", "eq": 2}},
+  {"call": "grant", "args": [1]},
+  {"call": "grant", "args": [2]},
+  {"ticks": 1},
+  {"expect": {"path": "locked.#", "eq": 0}},
+  {"expect": {"path": "found.#", "eq": 2}},
+  {"snapshot": "relic-card"},
+  {"click": "[data-action='button:relics']"},
+  {"frames": 50},
+  {"expect": {"path": "ui.relicsSeen", "eq": 2}},
+
+  {"click": ".tools button", "text": "Library"},
+  {"expect": {"path": "ui.tool", "eq": "library"}},
+  {"key": "1"},
+  {"key": "9"},
+  {"expect": {"path": "ui.tool", "eq": "library"}},
+  {"drag": [[18, 14], [18, 14]]},
+  {"ticks": 1},
+  {"expect": {"path": "tile.18.14.room", "eq": "library"}},
+
+  {"click": ".tools button", "text": "Golem"},
+  {"expect": {"path": "ui.tool", "eq": "golem"}},
+  {"key": "1"},
+  {"key": "0"},
+  {"expect": {"path": "ui.tool", "eq": "golem"}},
+  {"drag": [[22, 18], [22, 18]]},
+  {"ticks": 1},
+  {"expect": {"path": "tile.22.18.room", "eq": "golem"}},
+  {"snapshot": "rooms"}
+]}
