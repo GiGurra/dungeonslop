@@ -74,7 +74,11 @@ test('recordActions: trusted input only, tagged controls, bound keys, the view',
   canvas.fire('mousedown', { isTrusted: true, button: 0 });
   canvas.fire('mousedown', { isTrusted: true, button: 2 });
   canvas.fire('wheel', { isTrusted: true });
-  assert.deepEqual([...done].sort(), ['input:volume', 'key:w', 'mouse:pan', 'mouse:zoom', 'speed:2', 'use:pen']);
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 });
+  canvas.fire('mousemove', { isTrusted: true, clientX: 100, clientY: 50 }); // the middle
+  assert.ok(!done.has('mouse:edge'));
+  canvas.fire('mousemove', { isTrusted: true, clientX: 100, clientY: 1 }); // the top edge
+  assert.deepEqual([...done].sort(), ['input:volume', 'key:w', 'mouse:edge', 'mouse:pan', 'mouse:zoom', 'speed:2', 'use:pen']);
   assert.equal(recordActions(undefined, canvas, ui).size, 0);
 });
 

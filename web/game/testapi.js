@@ -6,6 +6,7 @@
 // per tick, so interpolation is the same on every run. Nothing here changes a rule.
 import { TICK_MS } from './state.js';
 import { actionList, BOUND_KEYS, keyName } from './actions.js';
+import { edgeDir } from '../engine/camera.js';
 
 // stateOf is what assertions read: the latest snapshot, its tiles decoded (tile x,y at
 // tiles[y*w+x]), and the client's own state (tool, camera, the hand's hero).
@@ -63,6 +64,12 @@ export function recordActions(doc, canvas, ui) {
     if (ev.isTrusted) done.add(ev.button === 0 ? `use:${ui.tool}` : 'mouse:pan');
   }, true);
   canvas?.addEventListener('wheel', (ev) => { if (ev.isTrusted) done.add('mouse:zoom'); }, true);
+  canvas?.addEventListener('mousemove', (ev) => {
+    if (!ev.isTrusted) return;
+    const r = canvas.getBoundingClientRect();
+    const [dx, dy] = edgeDir(ev.clientX - r.left, ev.clientY - r.top, r.width, r.height);
+    if (dx || dy) done.add('mouse:edge');
+  }, true);
   return done;
 }
 

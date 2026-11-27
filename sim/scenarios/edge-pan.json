@@ -1,13 +1,13 @@
 {"description": "the mouse at the screen's top edge pans the view up the map; in the middle it stays put", "seed": 1, "steps": [
   {"ticks": 1},
   {"key": "2"},
-  {"expect": {"path": "cam.tz", "eq": 20}},
+  {"expect": {"path": "cam.tz", "eq": 17}},
   {"clickAt": [640, 360]},
   {"frames": 300},
-  {"expect": {"path": "cam.tz", "eq": 20}},
+  {"expect": {"path": "cam.tz", "eq": 17}},
   {"clickAt": [640, 1]},
   {"frames": 500},
-  {"expect": {"path": "cam.tz", "lt": 17}},
-  {"expect": {"path": "cam.tx", "gt": 19.99}},
-  {"expect": {"path": "cam.tx", "lt": 20.01}}
+  {"expect": {"path": "cam.tz", "lt": 14}},
+  {"expect": {"path": "cam.tx", "gt": 20.49}},
+  {"expect": {"path": "cam.tx", "lt": 20.51}}
 ]}

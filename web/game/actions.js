@@ -19,13 +19,14 @@ export const BOUND_KEYS = [...TOOLS.map((t) => t.key), SPEED_KEY, MUTE_KEY, ...C
 
 // actionList: every action id. use:<tool> is the tool used on the map (a click or
 // drag with it); toolbar:<tool> its button; key:<k> a key bind; speed:<n> a speed
-// button; mouse:pan and mouse:zoom the camera's mouse controls.
+// button; mouse:pan, mouse:zoom and mouse:edge (the pointer at the view's edge) the
+// camera's mouse controls.
 export function actionList() {
   return [
     ...TOOLS.flatMap((t) => [`use:${t.id}`, `toolbar:${t.id}`]),
     ...BOUND_KEYS.map((k) => `key:${keyName(k)}`),
     ...SPEEDS.map((v) => `speed:${v}`),
     ...CONTROLS,
-    'mouse:pan', 'mouse:zoom',
+    'mouse:pan', 'mouse:zoom', 'mouse:edge',
   ];
 }
