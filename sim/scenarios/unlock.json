@@ -10,6 +10,7 @@
   {"frames": 50},
   {"expect": {"path": "ui.relicsSeen", "eq": 2}},
 
+  {"click": "[data-action='tab:rooms']"},
   {"click": ".tools button", "text": "Library"},
   {"expect": {"path": "ui.tool", "eq": "library"}},
   {"key": "1"},
@@ -19,6 +20,7 @@
   {"ticks": 1},
   {"expect": {"path": "tile.18.14.room", "eq": "library"}},
 
+  {"click": "[data-action='tab:rooms']"},
   {"click": ".tools button", "text": "Golem"},
   {"expect": {"path": "ui.tool", "eq": "golem"}},
   {"key": "1"},

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dungeon Slop build menu</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    html, body { overflow: auto; }
+    body { padding: 16px; }
+    h1 { font-size: 14px; color: #e0304a; margin: 10px 0 4px; }
+    .stage { position: relative; height: 300px; background: radial-gradient(#3a2a22, #120c0a); border-radius: 6px; }
+  </style>
+  <script type="importmap">
+  { "imports": { "preact": "../third_party/preact/preact.module.js", "preact/hooks": "../third_party/preact/hooks.module.js", "htm": "../third_party/preact/htm.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="menu.js"></script>
+</body>
+</html>

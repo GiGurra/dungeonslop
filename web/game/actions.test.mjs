@@ -13,8 +13,9 @@ test('actionList: unique ids, every tool three ways, every bound key once', () =
 
 // The controls are tagged where they are made, so a click on one is recorded.
 test('the HUD tags its controls with their action ids', () => {
-  const src = ['hud.js', 'audio.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  const src = ['hud.js', 'buildmenu.js', 'audio.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   assert.match(src, /data-action=\$\{`toolbar:\$\{t\.id\}`\}/);
+  assert.match(src, /data-action=\$\{`tab:\$\{t\.id\}`\}/);
   assert.match(src, /data-action=\$\{`speed:\$\{v\}`\}/);
   for (const c of CONTROLS) assert.ok(src.includes(`"${c}"`), `${c} not tagged`);
 });

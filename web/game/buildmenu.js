@@ -1,0 +1,64 @@
+// The build menu: the keeper's panel along the bottom. Tabs (Rooms, Traps, Actions),
+// a card per tool (icon drawn from code, name, key, mana cost, max room level), locked
+// rooms as '???' until a relic, and a hover card with the numbers. What it shows comes
+// from buildcards.js (pure); this only draws it.
+import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import htm from 'htm';
+import { TOOLS } from './tools.js';
+import { TABS, openTab, cards, cardInfo, slots } from './buildcards.js';
+import { iconOps } from './icons.js';
+
+const html = htm.bind(h);
+
+export function Icon({ id }) {
+  return html`<svg class="icon" viewBox="0 0 32 32" aria-hidden="true">${iconOps(id).map(([tag, a]) => h(tag, a))}</svg>`;
+}
+
+export function BuildMenu({ store, ui, hover = null }) { // hover: a card shown hovered (web/dev/menu.html)
+  const [hov, setHov] = useState(hover); // {id, x}: the card under the mouse, its center
+  const s = store.cur;
+  const tab = openTab(ui);
+  const list = cards(TOOLS, s, ui, tab);
+  const enter = (id) => (ev) => {
+    const el = ev.currentTarget;
+    setHov({ id, x: el.offsetLeft + el.offsetWidth / 2 });
+  };
+  const leave = () => setHov(null);
+  const hovTool = hov && list.find((c) => c.id === hov.id)?.tool;
+  const info = hovTool && cardInfo(hovTool, s);
+  const pickTab = (id) => { ui.menuTab = id; ui.menuTabTool = ui.tool; setHov(null); ui.changed(); };
+  return html`
+    <div class="buildmenu">
+      ${info && html`
+        <div class="cardtip panel" style=${{ left: `${hov.x}px` }}>
+          <b>${info.title}</b>
+          <div class="hint">${info.hint}</div>
+          ${info.stats.length > 0 && html`<table>${info.stats.map(([k, v]) => html`<tr><th>${k}</th><td>${v}</td></tr>`)}</table>`}
+          ${info.note && html`<div class="note">${info.note}</div>`}
+        </div>`}
+      <div class="tabs">
+        ${TABS.map((t) => html`
+          <button class=${tab === t.id ? 'on' : ''} data-action=${`tab:${t.id}`} onClick=${() => pickTab(t.id)}>${t.label}</button>`)}
+      </div>
+      <div class="tools">
+        ${list.map(({ tool: t, ...c }) => (c.locked
+          ? html`
+            <div class="card locked" onMouseEnter=${enter(c.id)} onMouseLeave=${leave}>
+              <${Icon} id="unknown" />
+              <span class="name">???</span>
+            </div>`
+          : html`
+            <button class=${'card' + (c.selected ? ' on' : '') + (c.affordable ? '' : ' poor')}
+              data-action=${`toolbar:${t.id}`} onClick=${() => ui.setTool(t.id)}
+              onMouseEnter=${enter(c.id)} onMouseLeave=${leave}>
+              <span class="key">${t.key}</span>
+              ${c.maxLevel > 0 && html`<span class="lvl" title="rooms go up to this level">L${c.maxLevel}</span>`}
+              <${Icon} id=${c.id} />
+              <span class="name">${t.label}</span>
+              ${c.cost > 0 && html`<span class="cost">${c.cost}</span>`}
+            </button>`))}
+        ${Array.from({ length: slots(TOOLS) - list.length }, () => html`<div class="card empty"></div>`)}
+      </div>
+    </div>`;
+}

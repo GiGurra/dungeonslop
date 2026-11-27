@@ -3,6 +3,7 @@
 // exemption with a reason in sim/registry-exempt.json). The HUD's controls carry
 // data-action="<id>"; testapi.js records what real input reaches (TESTING.md).
 import { TOOLS } from './tools.js';
+import { TABS } from './buildcards.js';
 
 export const SPEEDS = [0, 1, 2, 4]; // the HUD's speed buttons (0: pause)
 export const SPEED_KEY = ' '; // toggles pause
@@ -20,13 +21,14 @@ export const BOUND_KEYS = [...TOOLS.map((t) => t.key), SPEED_KEY, MUTE_KEY, ...C
 // actionList: every action id. use:<tool> is the tool used on the map (a click or
 // drag with it); toolbar:<tool> its button; key:<k> a key bind; speed:<n> a speed
 // button; mouse:pan, mouse:zoom and mouse:edge (the pointer at the view's edge) the
-// camera's mouse controls.
+// camera's mouse controls; tab:<id> a build menu tab.
 export function actionList() {
   return [
     ...TOOLS.flatMap((t) => [`use:${t.id}`, `toolbar:${t.id}`]),
     ...BOUND_KEYS.map((k) => `key:${keyName(k)}`),
     ...SPEEDS.map((v) => `speed:${v}`),
     ...CONTROLS,
+    ...TABS.map((t) => `tab:${t.id}`),
     'mouse:pan', 'mouse:zoom', 'mouse:edge',
   ];
 }

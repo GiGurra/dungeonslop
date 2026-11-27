@@ -1,0 +1,21 @@
+{"description": "the build menu: its tab follows the tool, a tab picked by hand stays until the next tool, cards pick tools", "seed": 1, "steps": [
+  {"expect": {"path": "ui.menu", "eq": "actions"}},
+  {"key": "3"},
+  {"expect": {"path": "ui.menu", "eq": "rooms"}},
+  {"snapshot": "rooms"},
+  {"click": "[data-action='tab:traps']"},
+  {"expect": {"path": "ui.menu", "eq": "traps"}},
+  {"expect": {"path": "ui.tool", "eq": "pen"}},
+  {"click": ".tools button", "text": "Spikes"},
+  {"expect": {"path": "ui.tool", "eq": "spikes"}},
+  {"expect": {"path": "ui.menu", "eq": "traps"}},
+  {"click": "[data-action='tab:actions']"},
+  {"expect": {"path": "ui.menu", "eq": "actions"}},
+  {"snapshot": "actions"},
+  {"click": "[data-action='tab:rooms']"},
+  {"expect": {"path": "ui.menu", "eq": "rooms"}},
+  {"expect": {"path": "ui.tool", "eq": "spikes"}},
+  {"key": "6"},
+  {"expect": {"path": "ui.menu", "eq": "actions"}},
+  {"snapshot": "actions-by-key"}
+]}

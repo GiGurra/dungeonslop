@@ -16,18 +16,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .panel { pointer-events: auto; background: var(--panel); border: 1px solid #5a4030; border-radius: 6px; padding: 8px 10px; }
 .top { position: absolute; top: 10px; left: 10px; display: flex; gap: 16px; align-items: center; }
 .top b { color: var(--mana); }
-.tools { pointer-events: auto; position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
-.tools button { white-space: nowrap; font: inherit; color: var(--ink); background: #2a1c16; border: 1px solid #5a4030; border-radius: 4px; padding: 6px 10px; cursor: pointer; }
-.tools button.on { background: var(--accent); border-color: #ff8090; color: #fff; }
-.tools button small { color: var(--dim); margin-left: 4px; }
-.tools button.on small { color: #ffd0d8; }
 .heroes { position: absolute; top: 56px; right: 10px; width: 250px; max-height: 45vh; overflow: auto; }
 .hero { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; }
 .hero .status { flex-basis: 100%; color: var(--dim); font-size: 11px; margin-top: -2px; }
 .hero.gone { color: var(--dim); text-decoration: line-through; }
 .hero.dead { color: var(--bad); }
 .hero button { font: inherit; font-size: 12px; color: var(--ink); background: #4a1c20; border: 1px solid var(--bad); border-radius: 4px; cursor: pointer; }
-.log { position: absolute; bottom: 60px; left: 10px; width: 360px; max-height: 30vh; overflow: hidden; font-size: 12px; }
+.log { position: absolute; bottom: 136px; left: 10px; width: 360px; max-height: 30vh; overflow: hidden; font-size: 12px; }
 .log .error { color: var(--bad); }
 .log .death { color: var(--bad); }
 .log .levelup, .log .complete { color: var(--good); }
@@ -42,3 +37,53 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .herotip b { color: #ffd890; }
 .hero.hover { color: #ffd890; }
 .minimap { position: fixed; right: 10px; bottom: 10px; padding: 0; cursor: pointer; image-rendering: pixelated; }
+
+/* The build menu (game/buildmenu.js): a stone slab with a brass rim along the bottom,
+   wooden tabs on top, cards set in it like tiles. All gradients, no images. */
+.buildmenu { pointer-events: auto; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: flex-start; max-width: calc(100vw - 20px); }
+.buildmenu .tabs { display: flex; gap: 3px; padding-left: 14px; margin-bottom: -2px; position: relative; z-index: 1; }
+.buildmenu .tabs button { font: inherit; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+  color: #d8c4a0; padding: 4px 14px 5px; border: 1px solid #2a1a10; border-bottom: none; border-radius: 6px 6px 0 0;
+  background: repeating-linear-gradient(90deg, rgba(0,0,0,0.12) 0 2px, transparent 2px 9px), linear-gradient(#6a4428, #3e2616);
+  box-shadow: inset 0 1px 0 rgba(255,220,170,0.25); }
+.buildmenu .tabs button:hover { color: #fff0d0; }
+.buildmenu .tabs button.on { color: #ffe39a; padding-bottom: 7px;
+  background: repeating-linear-gradient(90deg, rgba(0,0,0,0.12) 0 2px, transparent 2px 9px), linear-gradient(#8a5a32, #4e3018);
+  text-shadow: 0 0 6px rgba(255,200,90,0.6); }
+.buildmenu .tools { display: flex; gap: 6px; padding: 8px 10px 9px; min-height: 102px;
+  border: 2px solid #1a100a; border-bottom: none; border-radius: 8px 8px 0 0;
+  background:
+    radial-gradient(ellipse at 20% 30%, rgba(255,255,255,0.05), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(90deg, rgba(0,0,0,0.12) 0 1px, transparent 1px 38px),
+    linear-gradient(#4a3e38, #2a221e);
+  box-shadow: inset 0 0 0 2px #a87a32, inset 0 0 0 3px #4a3010, inset 0 3px 0 3px rgba(255,220,140,0.18), 0 -4px 18px rgba(0,0,0,0.6); }
+.buildmenu .card { position: relative; width: 82px; height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  padding: 6px 3px 3px; font: inherit; font-size: 11px; line-height: 1.1; color: var(--ink); cursor: pointer;
+  border: 1px solid #120a06; border-radius: 5px;
+  background: radial-gradient(circle at 50% 35%, #4a3a30, #241a14 75%);
+  box-shadow: inset 0 0 0 1px #6a5030, inset 0 2px 4px rgba(0,0,0,0.6); }
+.buildmenu .card:hover { background: radial-gradient(circle at 50% 35%, #5e4a3a, #2a1e16 75%); }
+.buildmenu .card.on { background: radial-gradient(circle at 50% 35%, #6a2a30, #2a1014 75%);
+  box-shadow: inset 0 0 0 2px #ffd060, 0 0 10px rgba(255,190,70,0.65); }
+.buildmenu .card .icon { width: 38px; height: 38px; flex: none; filter: drop-shadow(0 2px 1px rgba(0,0,0,0.7)); }
+.buildmenu .card .name { margin-top: 3px; text-align: center; }
+.buildmenu .card .cost { margin-top: auto; color: var(--mana); font-weight: bold; }
+.buildmenu .card .cost::before { content: '◆ '; font-size: 9px; }
+.buildmenu .card .key, .buildmenu .card .lvl { position: absolute; top: 2px; font-size: 10px; color: #c8a870; }
+.buildmenu .card .key { left: 4px; }
+.buildmenu .card .lvl { right: 4px; color: #8bd36a; }
+.buildmenu .card.poor .icon { filter: grayscale(0.85) brightness(0.6); }
+.buildmenu .card.poor .name { color: var(--dim); }
+.buildmenu .card.poor .cost { color: var(--bad); }
+.buildmenu .card.locked { cursor: help; color: #9a8ac8; background: radial-gradient(circle at 50% 35%, #2a2234, #120e16 75%); }
+.buildmenu .card.empty { cursor: default; background: radial-gradient(circle at 50% 40%, #1e1612, #2a201a 80%); opacity: 0.7; }
+.buildmenu .cardtip { position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%); width: 250px; font-size: 12px;
+  border-color: #a87a32; box-shadow: 0 4px 14px rgba(0,0,0,0.7); pointer-events: none; }
+.buildmenu .cardtip b { color: #ffd890; display: block; margin-bottom: 2px; }
+.buildmenu .cardtip .hint { font-style: italic; margin-bottom: 4px; }
+.buildmenu .cardtip table { border-collapse: collapse; width: 100%; }
+.buildmenu .cardtip th { text-align: left; font-weight: normal; color: var(--dim); padding: 0 8px 0 0; white-space: nowrap; vertical-align: top; }
+.buildmenu .cardtip td { padding: 0; }
+.buildmenu .cardtip .note { margin-top: 4px; color: #c8b48c; font-size: 11px; }

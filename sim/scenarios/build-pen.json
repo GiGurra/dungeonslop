@@ -1,4 +1,5 @@
 {"description": "pick the pen in the toolbar, drag it onto dug floor", "seed": 1, "steps": [
+  {"click": "[data-action='tab:rooms']"},
   {"click": ".tools button", "text": "Monster Pen"},
   {"expect": {"path": "ui.tool", "eq": "pen"}},
   {"drag": [[18, 14], [19, 14]]},

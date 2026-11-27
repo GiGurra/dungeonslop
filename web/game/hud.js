@@ -3,7 +3,7 @@ import { h, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { heroStatus } from './herotext.js';
-import { TOOLS, locked } from './tools.js';
+import { BuildMenu } from './buildmenu.js';
 import { SPEEDS } from './actions.js';
 
 const html = htm.bind(h);
@@ -73,12 +73,7 @@ function Hud({ store, ui }) {
         <button data-action="button:relics" onClick=${() => { ui.relicsSeen = s.found.length; ui.changed(); }}>Hmm.</button>
       </div>`}
     ${lines.length > 0 && html`<div class="log panel">${lines.map((l) => html`<div class=${l.t}>${l.text}</div>`)}</div>`}
-    <div class="tools">
-      ${TOOLS.filter((t) => !locked(t.id, s)).map((t) => html`
-        <button class=${ui.tool === t.id ? 'on' : ''} title=${t.hint} data-action=${`toolbar:${t.id}`} onClick=${() => ui.setTool(t.id)}>
-          ${t.key} ${t.label}${t.cost ? html`<small>${t.cost}</small>` : ''}
-        </button>`)}
-    </div>`;
+    <${BuildMenu} store=${store} ui=${ui} />`;
 }
 
 export function mountHud(el, store, ui) {
