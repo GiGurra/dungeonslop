@@ -38,9 +38,11 @@ at build time by a generator script checked into this repo.
 
 ## Shipping
 
-- Several agents may share one checkout: stage explicit paths (`git add <files>`),
-  never `git add -A` / `commit -a`; never stash, reset or revert someone else's
-  changes; `git pull --rebase` before pushing.
+- Several agents may share one checkout, and so its index: commit explicit paths only
+  (`git commit -m ... -- <files>`), never `git add -A`, `commit -a` or a bare `git
+  commit` (it takes whatever anyone staged). Never stash, reset or revert someone
+  else's changes. To push: `git fetch && git rebase --autostash origin/main && git push
+  origin HEAD:main` (stop and ask on a stash conflict).
 
 - Small working commits straight to `main` while we experiment; no PRs unless asked.
 - CI on every push; once it exists, a red `main` is fixed first.
