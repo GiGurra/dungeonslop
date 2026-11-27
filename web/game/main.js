@@ -25,6 +25,24 @@ const cam = view.cam;
 let now = 0; // frame clock (ms), from requestAnimationFrame
 
 let ws = null;
+const params = new URLSearchParams(location.search);
+// dungeonQuery names this browser's dungeon, so a reload or reconnect (or a deploy)
+// comes back to it: a random id kept in localStorage. Test pages (?test=1, cmd/sim)
+// play a fresh dungeon each time. ?new=1 starts over.
+function dungeonQuery() {
+  if (params.has('test')) return '';
+  try {
+    let id = params.has('new') ? null : localStorage.getItem('ds-dungeon');
+    if (!id) {
+      id = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('ds-dungeon', id);
+      if (params.has('new')) { params.delete('new'); history.replaceState(null, '', '?' + params); }
+    }
+    return `?d=${id}`;
+  } catch {
+    return ''; // no storage: a fresh dungeon per connection, as before
+  }
+}
 const msgHooks = new Set(); // extra listeners on server messages (testapi.js)
 const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 
@@ -45,15 +63,22 @@ const ui = {
 
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}${location.pathname.replace(/[^/]*$/, '')}ws`);
-  ws.onopen = () => { store.cur = store.prev = null; }; // a new connection is a new dungeon
+  ws = new WebSocket(`${proto}//${location.host}${location.pathname.replace(/[^/]*$/, '')}ws${dungeonQuery()}`);
+  ws.onopen = () => { store.cur = store.prev = null; }; // the server resends the whole dungeon
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.t === 'snap' && staleBuild(m.build)) return;
     if (m.t === 'snap') store.apply(m, now);
     for (const f of msgHooks) f(m);
   };
-  ws.onclose = () => { ws = null; requestAnimationFrame(reconnectSoon); };
+  ws.onclose = (ev) => {
+    ws = null;
+    if (ev.code === 4001) { // the dungeon was opened in another tab: that one plays it now
+      document.body.dataset.away = 'This dungeon is open in another tab. Reload to play it here.';
+      return;
+    }
+    requestAnimationFrame(reconnectSoon);
+  };
 }
 // staleBuild: the server serves another client build than this page's (a deploy
 // landed): reload once to get it. A dev server (build "dev") never reloads.

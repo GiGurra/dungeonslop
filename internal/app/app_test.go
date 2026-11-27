@@ -2,9 +2,11 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -238,5 +240,75 @@ func TestSnapshotCarriesBuild(t *testing.T) {
 	json.Unmarshal(s.Tick(), &m)
 	if m.Build != "abc123" {
 		t.Fatalf("build %q", m.Build)
+	}
+}
+
+// A browser's dungeon survives a reconnect, and a restart (saved to disk); a second
+// tab takes it over; the server keeps at most MaxDungeons.
+func TestDungeonsPersist(t *testing.T) {
+	dir := t.TempDir()
+	d, err := NewDungeons(dir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, kick, err := d.Attach("browser-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Handle(In{T: "cmd", Cmd: sim.Cmd{T: "mark", X0: 20, Y0: 16, X1: 20, Y1: 16}})
+	for range 40 {
+		s.Tick()
+	}
+	tick := s.W.Tick
+	// The same id again: the same dungeon; the first socket is told to let go.
+	s2, kick2, _ := d.Attach("browser-one")
+	if s2 != s {
+		t.Fatal("reattach made a new dungeon")
+	}
+	select {
+	case <-kick:
+	default:
+		t.Fatal("the older socket was not kicked")
+	}
+	d.Detach("browser-one", s, kick)   // the kicked socket leaving must not free it...
+	d.Detach("browser-one", s2, kick2) // ...this one does (and saves)
+	want, _, _ := s.Save()
+	// A restart: everything from disk.
+	d2, err := NewDungeons(dir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s3, _, _ := d2.Attach("browser-one")
+	got, _, _ := s3.Save()
+	if s3.W.Tick != tick || string(got) != string(want) {
+		t.Fatalf("restored at tick %d (want %d), same state: %v", s3.W.Tick, tick, string(got) == string(want))
+	}
+	if _, _, err := d2.Attach("../etc/passwd"); err == nil {
+		t.Error("a bad id was accepted")
+	}
+}
+
+func TestDungeonsCapped(t *testing.T) {
+	dir := t.TempDir()
+	d, _ := NewDungeons(dir, 1)
+	playing, kick, _ := d.Attach("still-playing")
+	for i := range MaxDungeons + 5 {
+		id := fmt.Sprintf("browser-%03d", i)
+		s, k, _ := d.Attach(id)
+		d.Detach(id, s, k)
+	}
+	if d.Len() != MaxDungeons {
+		t.Fatalf("%d dungeons kept, want %d", d.Len(), MaxDungeons)
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(files) > MaxDungeons {
+		t.Fatalf("%d saves on disk", len(files))
+	}
+	if s, _, _ := d.Attach("still-playing"); s != playing {
+		t.Fatal("the dungeon being played was evicted")
+	}
+	_ = kick
+	// The newest ones are the ones kept.
+	if s, _, _ := d.Attach(fmt.Sprintf("browser-%03d", MaxDungeons+4)); s.W.Tick != 0 || d.Len() != MaxDungeons {
+		t.Fatal("lost a recent dungeon")
 	}
 }

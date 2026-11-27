@@ -128,3 +128,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .costtag.poor s { color: var(--bad); text-decoration-thickness: 2px; }
 .costtag em { font-style: normal; font-weight: bold; color: var(--bad); }
 .costtag.none em { color: var(--dim); font-weight: normal; }
+
+/* The dungeon was opened in another tab (main.js, close code 4001). */
+body[data-away]::after {
+  content: attr(data-away);
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 2em; text-align: center;
+  background: rgba(10, 6, 8, 0.82); color: #f0e0c0; font-size: 1.3em; z-index: 100;
+}

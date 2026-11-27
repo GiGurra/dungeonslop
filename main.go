@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/GiGurra/boa/pkg/boa"
@@ -24,6 +26,7 @@ type Params struct {
 	Addr string `descr:"listen address" default:":8080" env:"DUNGEONSLOP_ADDR"`
 	Dev  string `descr:"serve the client from this directory instead of the embedded copy (live edits)" optional:"true" env:"DUNGEONSLOP_DEV"`
 	Seed int    `descr:"seed for new dungeons" default:"1" env:"DUNGEONSLOP_SEED"`
+	Data string `descr:"directory to save dungeons in (kept across restarts; empty: memory only)" optional:"true" env:"DUNGEONSLOP_DATA"`
 	Test bool   `descr:"test mode: each client steps its own clock (lockstep, for cmd/sim and ?test=1); rules and pacing unchanged" optional:"true"`
 }
 
@@ -70,8 +73,22 @@ func main() {
 	if !ran {
 		return // --help
 	}
-	h := app.New(app.Options{Version: version, Dev: p.Dev, Client: web.FS, Ticks: wallTicks, Seed: uint32(p.Seed), TestClock: p.Test})
-	slog.Info("dungeonslop listening", "addr", p.Addr, "version", version, "dev", p.Dev, "test", p.Test)
+	dungeons, err := app.NewDungeons(p.Data, uint32(p.Seed))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "dungeonslop: data dir: %v\n", err)
+		os.Exit(1)
+	}
+	h := app.New(app.Options{Version: version, Dev: p.Dev, Client: web.FS, Ticks: wallTicks, Seed: uint32(p.Seed), TestClock: p.Test, Dungeons: dungeons})
+	// A restart or deploy (SIGTERM) saves every dungeon first.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
+	go func() {
+		<-sig
+		dungeons.SaveAll()
+		slog.Info("dungeons saved, stopping", "kept", dungeons.Len())
+		os.Exit(0)
+	}()
+	slog.Info("dungeonslop listening", "addr", p.Addr, "version", version, "dev", p.Dev, "test", p.Test, "data", p.Data, "dungeons", dungeons.Len())
 	if err := http.ListenAndServe(p.Addr, h); err != nil {
 		slog.Error("server stopped", "err", err)
 		os.Exit(1)

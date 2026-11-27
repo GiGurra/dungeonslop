@@ -1,5 +1,6 @@
 // Package app wires the simulation and the client into one HTTP handler: the page,
-// its modules, and /ws, where each connection plays its own dungeon (singleplayer).
+// its modules, and /ws, where a connection plays its browser's dungeon (singleplayer;
+// Dungeons keeps them).
 package app
 
 import (
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"sync"
 
 	"github.com/gigurra/dungeonslop/internal/sim"
 	"github.com/gorilla/websocket"
@@ -32,6 +34,10 @@ type Options struct {
 	// runs N clock ticks, then a {"t":"ticked"} ack) and Ticks is not used. Only who
 	// drives the clock changes: a clock tick is the same Tick() as in production.
 	TestClock bool
+	// Dungeons keeps players' dungeons (by the id in /ws?d=<id>) across reloads and,
+	// with a directory, restarts. Nil (and in TestClock mode, and for a socket without
+	// an id): every socket plays a fresh dungeon, kept nowhere.
+	Dungeons *Dungeons
 }
 
 // New returns the HTTP handler.
@@ -83,16 +89,31 @@ func New(o Options) http.Handler {
 		if err != nil {
 			return
 		}
-		s := NewSession(o.Seed)
-		s.Build = build
 		if o.TestClock {
-			s.Manual = true
-			s.Serve(c, nil) // a nil channel never ticks: the client does
+			s := NewSession(o.Seed)
+			s.Build, s.Manual = build, true
+			s.Serve(c, nil, nil) // a nil channel never ticks: the client does
 			return
 		}
 		ticks, stop := o.Ticks()
 		defer stop()
-		s.Serve(c, ticks)
+		id := r.URL.Query().Get("d")
+		if o.Dungeons == nil || id == "" {
+			s := NewSession(o.Seed)
+			s.Build = build
+			s.Serve(c, ticks, nil)
+			return
+		}
+		s, kick, err := o.Dungeons.Attach(id)
+		if err != nil {
+			c.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, err.Error()))
+			c.Close()
+			return
+		}
+		defer o.Dungeons.Detach(id, s, kick)
+		s.Build = build
+		s.OnSave = func() { o.Dungeons.Save(id, s) }
+		s.Serve(c, ticks, kick)
 	})
 	return mux
 }
@@ -120,6 +141,10 @@ type Session struct {
 	// Build is the client build the server serves now (in every snapshot: a page of
 	// another build reloads).
 	Build string
+	// OnSave, when set, is called every SaveEvery clock ticks (Dungeons saves it).
+	OnSave func()
+
+	mu sync.Mutex // the socket playing it vs. a save
 }
 
 // NewSession makes a fresh dungeon.
@@ -127,8 +152,27 @@ func NewSession(seed uint32) *Session {
 	return &Session{W: sim.New(sim.Config{Seed: seed}), Speed: 1, sentVer: -1}
 }
 
+// LoadSession resumes a saved dungeon (Session.Save).
+func LoadSession(world []byte, speed int) (*Session, error) {
+	w, err := sim.Load(world)
+	if err != nil {
+		return nil, err
+	}
+	return &Session{W: w, Speed: max(0, min(8, speed)), sentVer: -1}, nil
+}
+
+// Save returns the world's save file and the speed.
+func (s *Session) Save() ([]byte, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, err := s.W.Save()
+	return b, s.Speed, err
+}
+
 // Handle applies one client message.
 func (s *Session) Handle(m In) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	switch m.T {
 	case "cmd":
 		s.W.Queue(m.Cmd)
@@ -143,6 +187,8 @@ const FullEvery = 50
 // Tick advances the dungeon one clock tick (Speed steps) and returns the snapshot
 // message: the full state; tiles only when they changed (or every FullEvery ticks).
 func (s *Session) Tick() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var events []sim.Event
 	for range s.Speed {
 		s.W.Step()
@@ -167,9 +213,13 @@ func (s *Session) Tick() []byte {
 	return b
 }
 
-// Serve plays the session over a websocket until it closes.
-func (s *Session) Serve(c *websocket.Conn, ticks <-chan struct{}) {
+// Serve plays the session over a websocket until it closes, or until kick closes
+// (another socket took the dungeon over).
+func (s *Session) Serve(c *websocket.Conn, ticks <-chan struct{}, kick <-chan struct{}) {
 	defer c.Close()
+	s.mu.Lock()
+	s.sentVer = -1 // a new socket gets the whole map first
+	s.mu.Unlock()
 	in := make(chan In, 64)
 	go func() {
 		defer close(in)
@@ -203,9 +253,15 @@ func (s *Session) Serve(c *websocket.Conn, ticks <-chan struct{}) {
 				continue
 			}
 			s.Handle(m)
+		case <-kick:
+			c.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "opened in another tab"))
+			return
 		case _, ok := <-ticks:
 			if !ok {
 				return
+			}
+			if s.OnSave != nil && s.ticks > 0 && s.ticks%SaveEvery == 0 {
+				s.OnSave()
 			}
 			if err := c.WriteMessage(websocket.TextMessage, s.Tick()); err != nil {
 				slog.Debug("session closed", "err", err)
@@ -219,6 +275,8 @@ func (s *Session) Serve(c *websocket.Conn, ticks <-chan struct{}) {
 // artifact n (sim.Artifacts), as if dug up, so a scenario can reach what it unlocks
 // without digging forty rows. It takes effect at the next tick.
 func (s *Session) Grant(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if n < 0 || n >= len(sim.Artifacts) || slices.Contains(s.W.Found, n) {
 		return
 	}
