@@ -1,0 +1,8 @@
+{"name": "build-pen", "seed": 1,
+ "steps": [{"at": 0, "cmd": {"t": "build", "x0": 18, "y0": 14, "x1": 19, "y1": 14, "room": "pen"}}],
+ "expect": [
+  {"at": 1, "path": "mana", "eq": 301},
+  {"at": 1, "path": "tile.18.14.room", "eq": "pen"},
+  {"at": 1, "path": "tile.19.14.level", "eq": 1},
+  {"at": 1, "path": "tile.20.14.room", "eq": "none"}
+ ]}

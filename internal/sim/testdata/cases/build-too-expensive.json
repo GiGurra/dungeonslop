@@ -1,0 +1,7 @@
+{"name": "build-too-expensive", "seed": 1,
+ "steps": [{"at": 0, "cmd": {"t": "build", "x0": 18, "y0": 14, "x1": 22, "y1": 18, "room": "pen"}}],
+ "expect": [
+  {"at": 1, "path": "mana", "eq": 501},
+  {"at": 1, "path": "tile.18.14.room", "eq": "none"},
+  {"at": 1, "path": "events.0.t", "eq": "error"}
+ ]}

@@ -1,0 +1,9 @@
+{"name": "undig", "seed": 1,
+ "steps": [
+  {"at": 0, "cmd": {"t": "dig", "x0": 23, "y0": 16, "x1": 25, "y1": 16}},
+  {"at": 2, "cmd": {"t": "undig", "x0": 23, "y0": 16, "x1": 25, "y1": 16}}],
+ "expect": [
+  {"at": 100, "path": "tile.23.16.kind", "eq": "rock"},
+  {"at": 100, "path": "tile.23.16.mark", "eq": false},
+  {"at": 100, "path": "minions[state=idle].#", "eq": 4}
+ ]}

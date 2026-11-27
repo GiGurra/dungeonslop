@@ -1,0 +1,10 @@
+{"name": "dig-tunnel", "seed": 1,
+ "steps": [{"at": 0, "cmd": {"t": "dig", "x0": 23, "y0": 16, "x1": 25, "y1": 16}}],
+ "expect": [
+  {"at": 1, "path": "tile.23.16.mark", "eq": true},
+  {"at": 1, "path": "tile.23.15.mark", "eq": false},
+  {"at": 200, "path": "tile.23.16.kind", "eq": "floor"},
+  {"at": 200, "path": "tile.25.16.kind", "eq": "floor"},
+  {"at": 200, "path": "tile.26.16.kind", "eq": "rock"},
+  {"at": 200, "path": "minions[state=idle].#", "eq": 4}
+ ]}

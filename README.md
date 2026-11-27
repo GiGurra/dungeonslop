@@ -13,4 +13,22 @@ costs, and heroes remember).
 Everything you see and hear is generated: shaders, code-built geometry, synthesized
 sound and a deliberately silly formant text-to-voice. No textures, samples or models.
 
-Status: just bootstrapped. MIT licensed.
+## Play
+
+    go run . --addr 127.0.0.1:8080        # then open http://127.0.0.1:8080
+    make run                              # same, serving web/ from disk for live edits
+
+Dig (1) to mark rock for your gremlins, build Monster Pens (3), Spikes (4) and Treasure
+(5) on dug floor, upgrade (6) them as your heroes level up, and use the Hand (8) to pick
+a hero up and put them somewhere more educational. Right-drag pans, the wheel zooms,
+space pauses.
+
+## Develop
+
+    make test-fast    # go vet + Go tests + the client's node tests + the sim cases
+
+The game is one deterministic Go simulation (`internal/sim`): commands in, ticks, full
+snapshots out. Scripted games live in `internal/sim/testdata/cases/*.json`; every command
+has one. The client (`web/`, plain ES modules, Preact HUD) only draws and sends commands.
+
+Status: first playable slice. MIT licensed.

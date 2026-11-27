@@ -1,0 +1,13 @@
+{"name": "pickup-drop", "seed": 1,
+ "steps": [
+  {"at": 55, "cmd": {"t": "pickup", "id": 5}},
+  {"at": 60, "cmd": {"t": "drop", "x": 21, "y": 16}}],
+ "expect": [
+  {"at": 51, "path": "heroes.#", "eq": 1},
+  {"at": 51, "path": "heroes.0.id", "eq": 5},
+  {"at": 56, "path": "heroes.0.state", "eq": "carried"},
+  {"at": 56, "path": "hand", "eq": 5},
+  {"at": 61, "path": "hand", "eq": 0},
+  {"at": 61, "path": "heroes.0.mood", "eq": -1},
+  {"at": 61, "path": "heroes.0.state", "eq": "leaving"}
+ ]}

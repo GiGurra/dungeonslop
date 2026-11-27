@@ -1,0 +1,9 @@
+{"name": "hero-trains", "seed": 1,
+ "steps": [{"at": 0, "cmd": {"t": "build", "x0": 18, "y0": 14, "x1": 19, "y1": 15, "room": "pen"}}],
+ "expect": [
+  {"at": 600, "path": "stats.completions", "ge": 1},
+  {"at": 600, "path": "stats.deaths", "eq": 0},
+  {"at": 600, "path": "heroes.0.xp", "ge": 12},
+  {"at": 600, "path": "stats.xpGiven", "ge": 12},
+  {"at": 600, "path": "rep", "gt": 500}
+ ]}
