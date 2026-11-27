@@ -49,10 +49,19 @@ function connect() {
   ws.onopen = () => { store.cur = store.prev = null; }; // a new connection is a new dungeon
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
+    if (m.t === 'snap' && staleBuild(m.build)) return;
     if (m.t === 'snap') store.apply(m, now);
     for (const f of msgHooks) f(m);
   };
   ws.onclose = () => { ws = null; requestAnimationFrame(reconnectSoon); };
+}
+// staleBuild: the server serves another client build than this page's (a deploy
+// landed): reload once to get it. A dev server (build "dev") never reloads.
+const pageBuild = document.querySelector('meta[name="ds-build"]')?.content;
+function staleBuild(build) {
+  if (!build || !pageBuild || build === pageBuild || build === 'dev') return false;
+  location.reload();
+  return true;
 }
 let waitFrames = 0;
 function reconnectSoon() {

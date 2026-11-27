@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -183,5 +184,59 @@ func TestGrantOnlyInTestMode(t *testing.T) {
 	tick <- struct{}{}
 	if m := read(c); len(m.Found) != 0 {
 		t.Fatalf("granted without --test: %v", m.Found)
+	}
+}
+
+// The page is never cached and points its client at /b/<build>/; files under the
+// current build are immutable, under an older build served but not cached.
+func TestBuildPrefixCaching(t *testing.T) {
+	client := fstest.MapFS{
+		"index.html":   {Data: []byte("<html><head><title>x</title></head><body><script type=\"module\" src=\"game/main.js\"></script></body></html>")},
+		"game/main.js": {Data: []byte("console.log(1)")},
+	}
+	_, build := hashClient(client)
+	srv := httptest.NewServer(New(Options{Client: client, Ticks: func() (<-chan struct{}, func()) { return nil, func() {} }}))
+	defer srv.Close()
+	get := func(path string) (*http.Response, string) {
+		res, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res, string(b)
+	}
+	res, page := get("/")
+	if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("page Cache-Control %q", cc)
+	}
+	if !strings.Contains(page, `<base href="/b/`+build+`/">`) || !strings.Contains(page, `content="`+build+`"`) {
+		t.Errorf("page not stamped with build %s:\n%s", build, page)
+	}
+	res, body := get("/b/" + build + "/game/main.js")
+	if res.StatusCode != 200 || body != "console.log(1)" || !strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
+		t.Errorf("current build file: %d %q %q", res.StatusCode, body, res.Header.Get("Cache-Control"))
+	}
+	if res.Header.Get("ETag") == "" {
+		t.Error("no ETag")
+	}
+	res, _ = get("/b/0ld0ld0ld0l/game/main.js")
+	if res.StatusCode != 200 || res.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("old build file: %d %q", res.StatusCode, res.Header.Get("Cache-Control"))
+	}
+	// A different client is a different build.
+	client["game/main.js"] = &fstest.MapFile{Data: []byte("console.log(2)")}
+	if _, b2 := hashClient(client); b2 == build {
+		t.Error("changing a file kept the build")
+	}
+}
+
+func TestSnapshotCarriesBuild(t *testing.T) {
+	s := NewSession(1)
+	s.Build = "abc123"
+	var m struct{ Build string }
+	json.Unmarshal(s.Tick(), &m)
+	if m.Build != "abc123" {
+		t.Fatalf("build %q", m.Build)
 	}
 }

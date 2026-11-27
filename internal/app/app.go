@@ -3,6 +3,9 @@
 package app
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io/fs"
 	"log/slog"
@@ -32,13 +35,47 @@ type Options struct {
 }
 
 // New returns the HTTP handler.
+//
+// Caching: the page (/ and /index.html) is never cached and loads its client from
+// /b/<build>/..., where build is a hash over every client file. Those URLs change
+// with every deploy that changes the client, so browsers and the CDN may keep them
+// forever, and a deploy can never mix old modules into a new page. A page from an
+// older build sees the new build in its first snapshot and reloads itself.
 func New(o Options) http.Handler {
 	client := o.Client
 	if o.Dev != "" {
 		client = os.DirFS(o.Dev)
 	}
+	etags, build := hashClient(client)
+	if o.Dev != "" {
+		build = "dev" // files change under the same URLs: revalidate every time
+	}
+	static := withETags(http.FileServerFS(client), etags)
+	index := func(w http.ResponseWriter, _ *http.Request) { serveIndex(w, client, build) }
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServerFS(client))
+	mux.HandleFunc("/{$}", index)
+	mux.HandleFunc("/index.html", index)
+	mux.HandleFunc("/b/{build}/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		path := r.PathValue("path")
+		if path == "" || path == "index.html" {
+			index(w, r)
+			return
+		}
+		switch {
+		case build == "dev":
+			w.Header().Set("Cache-Control", "no-cache")
+		case r.PathValue("build") == build:
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		default:
+			// An older page asking for its build's files (a deploy landed mid-load):
+			// serve the current ones so it boots and reloads, but let nobody cache them.
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		r2 := r.Clone(r.Context())
+		r2.URL.Path, r2.URL.RawPath = "/"+path, ""
+		static.ServeHTTP(w, r2)
+	})
+	mux.Handle("/", noCache(static)) // dev pages and anything linked directly
 	mux.HandleFunc("/version", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(o.Version + "\n")) })
 	up := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +84,7 @@ func New(o Options) http.Handler {
 			return
 		}
 		s := NewSession(o.Seed)
+		s.Build = build
 		if o.TestClock {
 			s.Manual = true
 			s.Serve(c, nil) // a nil channel never ticks: the client does
@@ -79,6 +117,9 @@ type Session struct {
 	ticks   int // clock ticks seen (for the periodic full resend)
 	// Manual: the client drives the clock with "tick" messages (Options.TestClock).
 	Manual bool
+	// Build is the client build the server serves now (in every snapshot: a page of
+	// another build reloads).
+	Build string
 }
 
 // NewSession makes a fresh dungeon.
@@ -117,8 +158,9 @@ func (s *Session) Tick() []byte {
 	b, err := json.Marshal(struct {
 		T     string `json:"t"`
 		Speed int    `json:"speed"`
+		Build string `json:"build,omitempty"`
 		sim.Snapshot
-	}{"snap", s.Speed, snap})
+	}{"snap", s.Speed, s.Build, snap})
 	if err != nil {
 		panic(err) // a Snapshot always marshals
 	}
@@ -192,4 +234,62 @@ func (s *Session) manualTicks(c *websocket.Conn, n int) bool {
 		}
 	}
 	return c.WriteJSON(map[string]any{"t": "ticked", "tick": s.W.Tick}) == nil
+}
+
+// hashClient returns a strong ETag per client file and the build: a hash over all of
+// them (12 hex digits).
+func hashClient(fsys fs.FS) (map[string]string, string) {
+	etags := map[string]string{}
+	all := sha256.New()
+	fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(fsys, p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(b)
+		etags["/"+p] = `"` + hex.EncodeToString(sum[:8]) + `"`
+		all.Write([]byte(p))
+		all.Write(sum[:])
+		return nil
+	})
+	return etags, hex.EncodeToString(all.Sum(nil)[:6])
+}
+
+// withETags sets each file's ETag, so the file server answers If-None-Match with a
+// 304 (embedded files have no modification times to go by).
+func withETags(h http.Handler, etags map[string]string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tag, ok := etags[r.URL.Path]; ok {
+			w.Header().Set("ETag", tag)
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func noCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
+	})
+}
+
+// serveIndex serves the page with its build stamped in: a <base> under /b/<build>/
+// (every URL in the client is relative, so the whole client follows) and a
+// ds-build meta the client compares with the server's.
+func serveIndex(w http.ResponseWriter, fsys fs.FS, build string) {
+	b, err := fs.ReadFile(fsys, "index.html")
+	if err != nil {
+		http.Error(w, "missing index.html", http.StatusInternalServerError)
+		return
+	}
+	head := `<head>
+  <base href="/b/` + build + `/">
+  <meta name="ds-build" content="` + build + `">`
+	b = bytes.Replace(b, []byte("<head>"), []byte(head), 1)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(b)
 }
