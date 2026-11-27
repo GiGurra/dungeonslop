@@ -39,6 +39,9 @@ Test mode changes only who drives the clock, never a rule or the pacing:
   `performance.now`, `Date.now`, timers and `requestAnimationFrame` run on a virtual
   clock that moves only when `__ds` advances it. So interpolation, fades and the HUD's
   timers read the same at the same step on any machine. vclock.js is never served.
+- **Drawing**: cmd/sim pages set `window.__dsNoDraw`, so frames skip the GPU draw
+  (software GL in headless Chrome costs whole cores a frame); a `snapshot` draws one
+  frame (`__ds.draw`). Everything else a frame does (picking, the camera) still runs.
 
 Two runs of `go run ./cmd/sim -no-shots -out A` and `-out B` write identical state JSON.
 
@@ -66,5 +69,6 @@ scenario; console warnings are logged. `-no-shots` writes only the JSON.
   frame loop and hang guards / timing reports in cmd/sim; mark a deliberate use with a
   `wall:` reason on its line (`TestWallClockOnlyHere`). Scenario waits are on state in
   game time (`until`), never on wall time.
-- A `click` on an element fails if something else would get the click there (a player
-  could not click it either).
+- A `click`, `clickTile` or `clickHero` fails if something else would get the click
+  there, e.g. a HUD panel over the view (a player could not click it either).
+  `clickHero` clicks where the view's `pick` finds the hero, as a player would.
