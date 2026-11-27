@@ -109,6 +109,14 @@ export function death() {
   for (const [f, g] of [[110, 0.3], [221, 0.15], [331, 0.07]]) env(osc('sine', f, f * 0.97, t, 1.4), t, g, 0.005, 1.3).connect(out());
 }
 
+// A hero comes back from the brink: the death bell, reversed into a rising swell.
+export function resurrect() {
+  if (!live()) return;
+  const t = now();
+  for (const [f, g] of [[220, 0.12], [330, 0.08], [440, 0.05]]) env(osc('sine', f * 0.5, f, t, 0.9), t, g, 0.6, 0.3).connect(out());
+  env(noise(t, 0.9, 'bandpass', 2000, 3), t, 0.08, 0.6, 0.3).connect(out());
+}
+
 // A hero flees: a descending whine.
 export function flee() {
   if (!live()) return;
@@ -144,4 +152,4 @@ export function error() {
 }
 
 // name -> play, for the event cues (game/narrator.js names) and the dev gallery.
-export const SOUNDS = { dig, chatter, coins, spikes, scuffle, complete, heartbeat, portal, levelup, death, flee, grab, thud, click, error };
+export const SOUNDS = { dig, chatter, coins, spikes, scuffle, complete, heartbeat, portal, levelup, death, resurrect, flee, grab, thud, click, error };

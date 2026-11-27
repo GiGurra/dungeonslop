@@ -39,6 +39,10 @@ export const LINES = {
   death2: { text: "That one was not supposed to break.", ph: "DH AE1 T W AH1 N W AA1 Z N AA1 T S AH0 P OW1 Z D T UW0 B R EY1 K" },
   death3: { text: "The surface will talk about this.", ph: "DH AH0 S ER1 F AH0 S W IH1 L T AO1 K AH0 B AW1 T DH IH1 S" },
 
+  resurrect1: { text: "Back you come. You owe me.", ph: "B AE1 K Y UW1 K AH1 M , Y UW1 OW1 M IY1" },
+  resurrect2: { text: "Not finished with you yet.", ph: "N AA1 T F IH1 N IH0 SH T W IH1 DH Y UW1 Y EH1 T" },
+  gone1: { text: "Gone. Such a waste of potential.", ph: "G AO1 N , S AH1 CH AH0 W EY1 S T AH1 V P AH0 T EH1 N SH AH0 L" },
+
   levelup1: { text: "Look at them grow.", ph: "L UH1 K AE1 T DH EH1 M G R OW1" },
   levelup2: { text: "Level up. I taught them that.", ph: "L EH1 V AH0 L AH1 P , AY1 T AO1 T DH EH1 M DH AE1 T" },
 

@@ -7,6 +7,8 @@ import { mulberry32 } from '../gen/rng.js';
 // may speak again, and priority when several happen in one snapshot (higher wins).
 export const RULES = {
   death: { lines: ['death1', 'death2', 'death3'], cooldown: 50, prio: 9 },
+  resurrect: { lines: ['resurrect1', 'resurrect2'], cooldown: 50, prio: 9 },
+  gone: { lines: ['gone1'], cooldown: 100, prio: 8 },
   levelup: { lines: ['levelup1', 'levelup2'], cooldown: 120, prio: 7 },
   firstDig: { lines: ['firstDig'], cooldown: 0, prio: 8 },
   error: { lines: ['error1', 'error2'], cooldown: 40, prio: 6 },
@@ -58,6 +60,8 @@ export class Narrator {
         case 'loot': sounds.push('coins'); break;
         case 'levelup': sounds.push('levelup'); break;
         case 'death': sounds.push('death'); break;
+        case 'resurrect': sounds.push('resurrect'); break;
+        case 'gone': sounds.push('death'); break;
         case 'flee': sounds.push('flee'); break;
         case 'error': sounds.push('error'); break;
         case 'pickup': sounds.push('grab'); break;
