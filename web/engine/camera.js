@@ -79,3 +79,17 @@ export const rotate = (c, da) => ({ ...c, yaw: c.yaw + da });
 
 // clampTo keeps the target inside the w x h map.
 export const clampTo = (c, w, h) => ({ ...c, tx: clamp(c.tx, 0, w), tz: clamp(c.tz, 0, h) });
+
+// footprint: the ground (y = 0) the view covers, as the four screen corners' points
+// [x, z] (bottom-left, bottom-right, top-right, top-left). A corner ray that misses the
+// ground (looking above the horizon) is cut off at maxDist from the eye.
+export function footprint(c, aspect, maxDist = 80) {
+  const m = matrices(c, aspect);
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
+    const r = ray(m, x, y);
+    const p = onPlane(r);
+    if (p && Math.hypot(p[0] - r.o[0], p[2] - r.o[2]) <= maxDist) return [p[0], p[2]];
+    const h = Math.hypot(r.d[0], r.d[2]) || 1;
+    return [r.o[0] + (r.d[0] / h) * maxDist, r.o[2] + (r.d[2] / h) * maxDist];
+  });
+}

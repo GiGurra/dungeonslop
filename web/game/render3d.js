@@ -123,7 +123,8 @@ export class Render3D {
   }
 
   // The camera object stays the same (others hold it: the test API); its fields change.
-  setCam(c) { Object.assign(this.cam, c); }
+  // Any move counts as placed: the first snapshot's look at the heart won't undo it.
+  setCam(c) { Object.assign(this.cam, c); this.focused = true; }
 
   // toScreen: a point in tiles (on the floor, or on a block's top) to CSS px relative
   // to the canvas: pick's inverse.
@@ -167,6 +168,10 @@ export class Render3D {
     if (k('e')) this.setCam(C.rotate(this.cam, 1.6 * dt));
   }
 
+  // focus looks at the point (x, y) in tiles; footprint: the ground in view ([x, y] x4).
+  focus(x, y) { this.setCam({ tx: x, tz: y }); }
+  footprint() { return C.footprint(this.cam, this.aspect); }
+
   // pick: what is under the CSS pixel: {t: tile {x, y}, f: ground point in tiles,
   // p: the world point hit, hero: id under the cursor (0: none)}, or null off the map.
   pick(px, py, store, now) {
@@ -194,8 +199,7 @@ export class Render3D {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (!s) return;
     if (!this.focused) { // start looking at the heart
-      this.setCam({ ...this.cam, tx: s.heart.x + 0.5, tz: s.heart.y + 1 });
-      this.focused = true;
+      this.setCam({ tx: s.heart.x + 0.5, tz: s.heart.y + 1 });
     }
     this.setCam(C.clampTo(this.cam, s.w, s.h));
     const key = meshKey(store);

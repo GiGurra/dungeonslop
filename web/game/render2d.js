@@ -53,6 +53,11 @@ export class Render2D {
     }
     return { t: { x: Math.floor(fx), y: Math.floor(fy) }, f: { x: fx, y: fy }, p: [fx, 0, fy], hero };
   }
+  focus(x, y) { this.cam.x = x; this.cam.y = y; }
+  footprint() {
+    const { cam, canvas } = this, hw = canvas.clientWidth / 2 / cam.scale, hh = canvas.clientHeight / 2 / cam.scale;
+    return [[cam.x - hw, cam.y + hh], [cam.x + hw, cam.y + hh], [cam.x + hw, cam.y - hh], [cam.x - hw, cam.y - hh]];
+  }
   // toScreen: a point in tiles to CSS px relative to the canvas (pick's inverse).
   toScreen(fx, fy) {
     const { cam, canvas } = this;

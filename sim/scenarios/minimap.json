@@ -1,0 +1,12 @@
+{"description": "clicking the minimap looks at that part of the map; dragging on it follows", "seed": 1, "steps": [
+  {"ticks": 2},
+  {"clickAt": [1210, 614]},
+  {"frames": 50},
+  {"expect": {"path": "cam.tz", "gt": 58}},
+  {"expect": {"path": "cam.tz", "lt": 62}},
+  {"expect": {"path": "cam.tx", "gt": 18}},
+  {"expect": {"path": "cam.tx", "lt": 22}},
+  {"call": "draw", "args": []},
+  {"expect": {"path": "cam.tz", "gt": 58}},
+  {"snapshot": "deep"}
+]}
