@@ -10,8 +10,8 @@ uniform vec4 uLightCol[MAX_LIGHTS]; // rgb, w: flicker amount 0..1
 uniform int uLightN;
 uniform vec3 uEye; uniform float uTime; uniform vec3 uFocus; // the ground point looked at
 vec3 torchLight(vec3 col, vec3 world, vec3 n, float ao){
-  vec3 amb = mix(vec3(0.05, 0.04, 0.05), vec3(0.11, 0.09, 0.08), n.y*0.5 + 0.5);
-  vec3 sum = amb * ao + vec3(0.05, 0.055, 0.07) * max(n.y, 0.0) * ao;
+  vec3 amb = mix(vec3(0.06, 0.05, 0.06), vec3(0.13, 0.11, 0.10), n.y*0.5 + 0.5);
+  vec3 sum = amb * ao + vec3(0.09, 0.09, 0.11) * max(n.y, 0.0) * ao; // a cold glow from above: tops read
   for (int i = 0; i < MAX_LIGHTS; i++) {
     if (i >= uLightN) break;
     vec3 L = uLightPos[i].xyz - world; float d = length(L); float r = uLightPos[i].w;

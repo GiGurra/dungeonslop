@@ -11,7 +11,7 @@ import { program, attribs } from '../engine/glutil.js';
 import * as C from '../engine/camera.js';
 import { project } from '../engine/math.js';
 import { rayGrid, rayCapsule } from '../engine/gridpick.js';
-import { cellsOf, meshKey, decor, dynamic, solid, WALL } from './scene.js';
+import { cellsOf, meshKey, decor, dynamic, effectsOf, effects, solid, WALL } from './scene.js';
 
 const TILE_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec2 aCell;
@@ -87,6 +87,8 @@ export class Render3D {
     this.cam = C.camera();
     this.focused = false;
     this.facings = new Map();
+    this.fx = []; // running effects (scene.js effects)
+    this.fxTick = -1;
     this.tileProg = program(gl, TILE_VS, TILE_FS);
     this.boxProg = program(gl, BOX_VS, BOX_FS);
     // Tiles
@@ -174,9 +176,9 @@ export class Render3D {
     const r = C.ray(m, ...this.ndc(px, py));
     let hero = 0, best = Infinity;
     for (const h of s.heroes) {
-      if (h.state === 'dead' || h.state === 'town' || h.state === 'carried') continue;
+      if (h.state === 'dead' || h.state === 'town' || h.state === 'carried' || h.state === 'gone') continue;
       const p = store.pos('heroes', h.id, now);
-      const t = rayCapsule(r, [p.x, 0, p.y], 0.85, 0.28);
+      const t = rayCapsule(r, [p.x, -0.15, p.y], 1.0, 0.3); // from below the feet: a click at the feet (y 0) picks too
       if (t != null && t < best) { best = t; hero = h.id; }
     }
     const hit = rayGrid(r, s.w, s.h, (x, z) => (solid(store.tile(x, z)) ? WALL : 0));
@@ -214,6 +216,11 @@ export class Render3D {
       this.decorKey = key + goldKey;
     }
     const dyn = dynamic(store, now, { yaw: this.cam.yaw, cursor: ui.cursorP || null, hover: ui.hover }, this.facings);
+    if (s.tick !== this.fxTick) { // a new snapshot: start its events' effects
+      if (this.fxTick >= 0) this.fx.push(...effectsOf(s, now));
+      this.fxTick = s.tick;
+    }
+    this.fx = effects(this.fx, now, dyn.boxes, dyn.lights);
     const m = C.matrices(this.cam, this.aspect);
     this.setLights([...dyn.lights, ...this.decor.lights]);
 

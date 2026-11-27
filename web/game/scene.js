@@ -2,13 +2,14 @@
 // decoration (room props, torches) and the moving things (figures, the heart, the
 // portal, the hand), as box instances and lights. Pure: store and time in, data out,
 // so it is testable headless (game/scene.test.mjs); game/render3d.js only uploads it.
-import { matOf } from '../assets/materials.js';
+import { matOf, depthOf } from '../assets/materials.js';
 import { HERO, GREMLIN, HAND } from '../assets/models.js';
 import { walkable } from './tiles.js';
 import { chain, translate, rotY, rotX, rotZ } from '../engine/math.js';
 import { Boxes } from '../engine/boxes.js';
 
-export const DIG_TICKS = 15; // sim.DigTicks: work per dug tile
+export const DIG_TICKS = 15; // sim.DigTicks: work per dug tile at depth 0
+export const digTicksAt = (d) => DIG_TICKS + 15 * d; // sim.DigTicksAt
 export const WALL = 1; // block height in tiles
 const SEED = 0x5eed; // the decoration's seed (torches, coins)
 
@@ -19,7 +20,7 @@ export function hash(x, y, s = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export const solid = (t) => !t || t.kind === 'rock' || t.kind === 'bedrock';
+export const solid = (t) => !t || !walkable(t); // rock of every kind: a raised block
 
 // cellsOf returns the gridMesh cell function for the store's tiles.
 export function cellsOf(store) {
@@ -32,7 +33,7 @@ export function cellsOf(store) {
     return {
       h: solid(t) ? WALL : 0,
       mat: matOf(t),
-      a: [t.mark ? 1 : 0, t.level || 0, work ? 1 - work / DIG_TICKS : 0],
+      a: [t.mark ? 1 : 0, t.level || 0, work ? 1 - work / digTicksAt(depthOf(z)) : 0],
     };
   };
 }
@@ -115,10 +116,65 @@ export function decor(store) {
             [0, 0, 0], [0.11, 0.04, 0.11], [1.0, 0.78, 0.2], 0.2);
         }
         if (n > 0) lights.push({ p: [x + 0.5, 0.4, z + 0.5], r: 1.6, col: [0.5, 0.38, 0.08], flicker: 0 });
+      } else if (t.room === 'library') {
+        library(b, lights, x, z, lv, tile);
+      } else if (t.room === 'golem') {
+        forge(b, lights, x, z, lv);
       }
     }
   }
   return { boxes: b, lights };
+}
+
+const BOOKS = [[0.5, 0.12, 0.1], [0.15, 0.3, 0.15], [0.12, 0.18, 0.45], [0.55, 0.45, 0.2], [0.35, 0.15, 0.4]];
+
+// library: shelves of books against the walls, a reading desk and a candle in the open.
+function library(b, lights, x, z, lv, tile) {
+  let wall = -1;
+  for (let d = 0; d < 4; d++) if (solid(tile(x + DIRS[d][0], z + DIRS[d][1]))) { wall = d; break; }
+  if (wall >= 0) {
+    const [dx, dz] = DIRS[wall];
+    const f = chain(translate(x + 0.5 + dx * 0.36, 0, z + 0.5 + dz * 0.36), rotY(Math.atan2(-dx, -dz)));
+    b.push(f, [0, 0.4, -0.04], [0.9, 0.8, 0.2], [0.28, 0.16, 0.08]);
+    for (let shelf = 0; shelf < 3; shelf++) {
+      for (let i = 0; i < 7; i++) {
+        const ht = 0.14 + 0.07 * hash(x * 7 + i, z, shelf);
+        const col = BOOKS[Math.floor(hash(x, z * 5 + i, shelf + 3) * BOOKS.length)];
+        b.push(f, [-0.36 + i * 0.12, 0.07 + shelf * 0.25 + ht / 2, 0.08], [0.09, ht, 0.12], col);
+      }
+    }
+  } else if (hash(x, z, 21) < 0.5) {
+    b.push(null, [x + 0.5, 0.18, z + 0.5], [0.08, 0.36, 0.08], [0.3, 0.18, 0.09]);
+    b.push(chain(translate(x + 0.5, 0.38, z + 0.5), rotX(-0.4)), [0, 0, 0], [0.34, 0.03, 0.26], [0.3, 0.18, 0.09]);
+    b.push(chain(translate(x + 0.5, 0.41, z + 0.5), rotX(-0.4)), [0, 0, 0], [0.3, 0.02, 0.2], [0.9, 0.86, 0.72], 0.2);
+  }
+  if (hash(x, z, 22) < 0.4 + 0.1 * lv) {
+    const cx = x + 0.2 + 0.6 * hash(x, z, 23), cz = z + 0.2 + 0.6 * hash(x, z, 24);
+    b.push(null, [cx, 0.06, cz], [0.05, 0.12, 0.05], [0.92, 0.9, 0.8]);
+    b.push(null, [cx, 0.15, cz], [0.03, 0.05, 0.03], [1.0, 0.85, 0.4], 1);
+    lights.push({ p: [cx, 0.4, cz], r: 2.6, col: [0.7, 0.55, 0.25], flicker: 0.35 });
+  }
+}
+
+// forge: anvils, dormant stone golems, and the forge's red heat.
+function forge(b, lights, x, z, lv) {
+  const h = hash(x, z, 31);
+  const cx = x + 0.5, cz = z + 0.5, yaw = hash(x, z, 32) * 6.283;
+  const f = chain(translate(cx, 0, cz), rotY(yaw));
+  if (h < 0.35) { // an anvil
+    b.push(f, [0, 0.08, 0], [0.18, 0.16, 0.14], [0.22, 0.2, 0.2]);
+    b.push(f, [0, 0.2, 0], [0.34, 0.08, 0.16], [0.3, 0.3, 0.32]);
+    b.push(f, [0.2, 0.21, 0], [0.1, 0.05, 0.08], [0.3, 0.3, 0.32]);
+  } else if (h < 0.6) { // a dormant golem, bigger at higher levels
+    const k = 0.8 + 0.1 * lv;
+    const stone = [0.42, 0.4, 0.37];
+    b.push(f, [0, 0.18 * k, 0], [0.4 * k, 0.36 * k, 0.3 * k], stone);
+    b.push(f, [0, 0.42 * k, 0.02], [0.24 * k, 0.16 * k, 0.22 * k], stone);
+    b.push(f, [-0.26 * k, 0.16 * k, 0], [0.12 * k, 0.32 * k, 0.14 * k], stone);
+    b.push(f, [0.26 * k, 0.16 * k, 0], [0.12 * k, 0.32 * k, 0.14 * k], stone);
+    b.push(f, [0, 0.44 * k, 0.13 * k], [0.14 * k, 0.03 * k, 0.01], [1.0, 0.45, 0.1], 1);
+  }
+  if ((x + z) % 2 === 0) lights.push({ p: [cx, 0.3, cz], r: 2.8, col: [0.9, 0.3, 0.08], flicker: 0.2 });
 }
 
 // facing: the yaw a figure faces, from its motion (keeps last when standing still).
@@ -201,7 +257,7 @@ export function dynamic(store, now, view, facings = new Map()) {
     });
   }
   for (const h of s.heroes) {
-    if (h.state === 'town' || h.state === 'carried') continue;
+    if (h.state === 'town' || h.state === 'carried' || h.state === 'gone') continue;
     const p = store.pos('heroes', h.id, now);
     const yaw = facing(prevOf('heroes', h.id), h, facings.get('h' + h.id) ?? 0);
     facings.set('h' + h.id, yaw);
@@ -234,4 +290,54 @@ export function dynamic(store, now, view, facings = new Map()) {
     lights.push({ p: [cx, cy + 1.6, cz], r: 4.5, col: [0.9, 0.7, 0.5], flicker: 0.05 });
   }
   return { boxes: b, lights };
+}
+
+// Effects: short shows for events, started when their snapshot arrived (at: ms).
+//   {t: 'vein' | 'artifact' | 'resurrect', x, y (tiles, float centre), at}
+export const EFFECT_MS = { vein: 1500, artifact: 5000, resurrect: 2500 };
+
+// effectsOf turns a snapshot's events into effects starting at now (hero positions
+// from the snapshot for events about a hero).
+export function effectsOf(snap, now) {
+  const out = [];
+  for (const e of snap.events || []) {
+    if (!EFFECT_MS[e.t]) continue;
+    let x = (e.x || 0) + 0.5, y = (e.y || 0) + 0.5;
+    if (e.hero) {
+      const h = snap.heroes.find((h) => h.id === e.hero);
+      if (!h) continue;
+      x = h.x / 1000; y = h.y / 1000;
+    }
+    out.push({ t: e.t, x, y, at: now });
+  }
+  return out;
+}
+
+// effects draws the live ones into b and lights; returns those still running.
+export function effects(list, now, b, lights) {
+  const live = list.filter((e) => now - e.at < EFFECT_MS[e.t]);
+  for (const e of live) {
+    const k = (now - e.at) / EFFECT_MS[e.t]; // 0..1
+    const fade = 1 - k;
+    if (e.t === 'vein') { // a fountain of gold
+      for (let i = 0; i < 14; i++) {
+        const a = hash(i, e.x * 7, e.y) * 6.283, v = 0.6 + hash(i, e.y, 5) * 0.8, tt = k * 1.5;
+        const y = 0.5 + v * 2.2 * tt - 3.2 * tt * tt;
+        if (y < 0) continue;
+        b.push(chain(translate(e.x + Math.cos(a) * v * tt * 0.6, y, e.y + Math.sin(a) * v * tt * 0.6), rotY(a + k * 9), rotX(k * 7)),
+          [0, 0, 0], [0.1, 0.03, 0.1], [1.0, 0.8, 0.25], 0.6);
+      }
+      lights.push({ p: [e.x, 0.8, e.y], r: 3.5 * fade, col: [1.2, 0.9, 0.3], flicker: 0 });
+    } else if (e.t === 'artifact' || e.t === 'resurrect') { // a pillar of light
+      const col = e.t === 'artifact' ? [0.75, 0.45, 1.3] : [1.2, 1.15, 0.9];
+      const w = 0.5 * (1 - k * 0.6);
+      b.push(chain(translate(e.x, 3, e.y), rotY(now / 400)), [0, 0, 0], [w, 6, w], col, 1);
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.047 + now / 300, r = 0.45, y = ((k * 3 + i / 6) % 1) * 2.5;
+        b.push(null, [e.x + Math.cos(a) * r, y, e.y + Math.sin(a) * r], [0.06, 0.06, 0.06], col, 1);
+      }
+      lights.push({ p: [e.x, 1.2, e.y], r: 6 * Math.min(1, fade * 2), col, flicker: 0.1 });
+    }
+  }
+  return live;
 }

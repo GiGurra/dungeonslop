@@ -5,7 +5,7 @@
 // down from the horizon.
 import { perspective, lookAt, mul, invert, add, scl, norm, sub, clamp } from './math.js';
 
-export const DEFAULT = { tx: 20, tz: 20, dist: 18, yaw: 0, pitch: 0.95, fov: 0.75 };
+export const DEFAULT = { tx: 20, tz: 20, dist: 15, yaw: 0, pitch: 0.95, fov: 0.75 };
 export const LIMITS = { dist: [5, 60], pitch: [0.55, 1.45] };
 
 export function camera(o = {}) { return { ...DEFAULT, ...o }; }

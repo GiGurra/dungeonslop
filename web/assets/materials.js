@@ -2,7 +2,14 @@
 // (seeded noise per tile, no textures). Called by the tile shader (game/render3d.js)
 // with the shaded point, its normal, the cell and the per-tile attributes.
 //   attr.x: marked for digging (0/1), attr.y: room level, attr.z: dig progress 0..1
-export const MAT = { bedrock: 0, rock: 1, floor: 2, pen: 3, spikes: 4, treasure: 5, heart: 6, portal: 7 };
+export const MAT = {
+  bedrock: 0, rock: 1, floor: 2, pen: 3, spikes: 4, treasure: 5, heart: 6, portal: 7,
+  gold: 8, artifact: 9, library: 10, golem: 11,
+};
+
+// Depth bands (sim.DepthOf): rows above DEPTH_TOP are band 0, then one per DEPTH_ROWS.
+export const DEPTH_TOP = 20, DEPTH_ROWS = 14;
+export const depthOf = (y) => Math.max(0, Math.floor((y - DEPTH_TOP) / DEPTH_ROWS));
 
 // matOf maps a decoded tile (game/tiles.js) to its material id.
 export function matOf(t) {
@@ -23,16 +30,23 @@ vec3 dirt(vec2 p, float seed){
   return c;
 }
 
+float depthOf(float y){ return max(0.0, floor((y - ${DEPTH_TOP}.0) / ${DEPTH_ROWS}.0)); }
+
 vec3 rockMat(vec3 w, vec3 n, vec2 cell, bool bed){
   vec2 p = faceUV(w, n);
   float seed = hash(cell + 3.7);
   float f = fbm(p*2.2 + seed*9.0);
-  vec3 c = bed ? mix(vec3(0.06, 0.06, 0.08), vec3(0.15, 0.14, 0.17), f)
-               : mix(vec3(0.24, 0.19, 0.16), vec3(0.42, 0.34, 0.27), f);
+  // Deeper bands: darker, colder, denser rock (finer grain, more strata).
+  float dp = min(depthOf(cell.y), 4.0) / 4.0;
+  vec3 lo = mix(vec3(0.24, 0.19, 0.16), vec3(0.12, 0.11, 0.15), dp);
+  vec3 hi = mix(vec3(0.42, 0.34, 0.27), vec3(0.26, 0.24, 0.32), dp);
+  f = mix(f, fbm(p*5.0 + seed*9.0), dp*0.6);
+  vec3 c = bed ? mix(vec3(0.06, 0.06, 0.08), vec3(0.15, 0.14, 0.17), f) : mix(lo, hi, f);
   // strata on the sides, veins everywhere
-  if (abs(n.y) < 0.5) c *= 0.82 + 0.18*sin(w.y*21.0 + fbm(p*3.0)*4.0);
-  float vein = ridge(p*1.6 + seed*5.0, 0.035);
-  c = mix(c, bed ? vec3(0.25, 0.3, 0.45) : vec3(0.62, 0.45, 0.25), vein * (bed ? 0.5 : 0.6));
+  if (abs(n.y) < 0.5) c *= 0.82 + 0.18*sin(w.y*(21.0 + 14.0*dp) + fbm(p*3.0)*4.0);
+  // veins: thin, and only where a slow mask lets them through
+  float vein = ridge(p*1.3 + seed*5.0, 0.025) * smoothstep(0.45, 0.65, noise(p*0.4 + 11.0));
+  c = mix(c, bed ? vec3(0.25, 0.3, 0.45) : vec3(0.58, 0.44, 0.28), vein * (bed ? 0.4 : 0.45));
   // a rare glint of ore
   vec2 g = cells(p*6.0 + seed*3.0);
   if (!bed && g.y > 0.94) c = mix(c, vec3(1.0, 0.8, 0.3), (1.0 - smoothstep(0.05, 0.12, g.x)) * 0.8);
@@ -42,6 +56,51 @@ vec3 rockMat(vec3 w, vec3 n, vec2 cell, bool bed){
     c *= 1.0 - 0.35*smoothstep(0.40, 0.5, max(e.x, e.y));
   }
   return c;
+}
+
+// A gold vein: rock threaded with bright gold that glints as the light moves.
+vec3 goldVein(vec3 w, vec3 n, vec2 cell){
+  vec3 c = rockMat(w, n, cell, false);
+  vec2 p = faceUV(w, n);
+  float seed = hash(cell + 1.3);
+  float v = max(ridge(p*2.3 + seed*4.0, 0.09), ridge(p*3.7 + seed*9.0 + 3.0, 0.06));
+  vec2 g = cells(p*7.0 + seed*2.0);
+  float nug = (1.0 - smoothstep(0.08, 0.2, g.x)) * step(0.55, g.y);
+  float glint = pow(max(0.0, sin(uTime*2.0 + g.y*40.0)), 16.0);
+  float m = max(v, nug);
+  gEmit = max(gEmit, m * (0.25 + 0.6*glint));
+  return mix(c, vec3(1.0, 0.78, 0.25) * (0.8 + 0.4*glint), m);
+}
+
+// Rock hiding a relic: a faint violet shimmer that comes and goes.
+vec3 artifactRock(vec3 w, vec3 n, vec2 cell){
+  vec3 c = rockMat(w, n, cell, false);
+  vec2 p = faceUV(w, n);
+  float pulse = pow(0.5 + 0.5*sin(uTime*1.3 + hash(cell)*6.0), 4.0);
+  float s = ridge(p*2.0 + vec2(uTime*0.05, 0.0), 0.03) * pulse;
+  vec2 g = cells(p*9.0);
+  float spark = (1.0 - smoothstep(0.03, 0.08, g.x)) * step(0.9, g.y) * pulse;
+  float m = max(s * 0.6, spark);
+  gEmit = max(gEmit, m * 0.7);
+  return mix(c, vec3(0.75, 0.45, 1.2), m);
+}
+
+// Library: dark wooden planks.
+vec3 planks(vec2 p){
+  vec2 b = bricks(vec2(p.x*1.0, p.y*4.0), vec2(1.3, 1.0), 0.01, 0.04);
+  float grain = noise(vec2(p.x*30.0, p.y*2.0 + b.y*10.0));
+  vec3 c = mix(vec3(0.22, 0.13, 0.07), vec3(0.36, 0.22, 0.11), b.y*0.6 + grain*0.4);
+  return c * (1.0 - 0.6*b.x);
+}
+
+// Golem forge: heavy flagstones with molten seams.
+vec3 forgeFloor(vec2 p, float t){
+  vec2 cl = cells(p*2.2);
+  vec3 c = mix(vec3(0.2, 0.19, 0.18), vec3(0.32, 0.3, 0.28), cl.y) * (0.8 + 0.3*fbm(p*5.0));
+  float seam = smoothstep(0.62, 0.7, cl.x);
+  float heat = 0.6 + 0.4*sin(t*1.5 + fbm(p*2.0)*6.0);
+  gEmit = max(gEmit, seam * heat * 0.8);
+  return mix(c, vec3(1.0, 0.4, 0.1) * heat, seam);
 }
 
 vec3 straw(vec2 p, float seed){
@@ -117,9 +176,13 @@ vec3 tileShade(int mat, vec3 w, vec3 n, vec2 cell, vec3 attr){
   else if (mat == ${MAT.treasure}) c = treasureFloor(p);
   else if (mat == ${MAT.heart}) c = fleshFloor(p, uTime);
   else if (mat == ${MAT.portal}) c = portalFloor(p, cell, uTime);
+  else if (mat == ${MAT.gold}) c = goldVein(w, n, cell);
+  else if (mat == ${MAT.artifact}) c = artifactRock(w, n, cell);
+  else if (mat == ${MAT.library}) c = planks(p);
+  else if (mat == ${MAT.golem}) c = forgeFloor(p, uTime);
   else c = dirt(p, seed);
   // floor tiles: faint seams
-  if (n.y > 0.5 && mat >= ${MAT.floor}) c *= 1.0 - 0.25*tiles(w.xz, 1.0, 0.012);
+  if (n.y > 0.5 && mat >= ${MAT.floor} && mat != ${MAT.gold} && mat != ${MAT.artifact}) c *= 1.0 - 0.25*tiles(w.xz, 1.0, 0.012);
   if (n.y > 0.5 && attr.y > 1.0) c = mix(c, vec3(1.0, 0.8, 0.35), levelStuds(fract(w.xz), attr.y));
   // being dug: cracks spread with the progress
   if (attr.z > 0.0) {

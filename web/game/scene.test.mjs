@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from './state.js';
-import { cellsOf, meshKey, torches, decor, dynamic, facing, DIG_TICKS, WALL } from './scene.js';
+import { cellsOf, meshKey, torches, decor, dynamic, facing, effectsOf, effects, digTicksAt, DIG_TICKS, WALL } from './scene.js';
+import { Boxes } from '../engine/boxes.js';
 import { MAT } from '../assets/materials.js';
 import { gridMesh } from '../engine/gridmesh.js';
 import { BOX_FLOATS, unitCube } from '../engine/boxes.js';
@@ -9,7 +10,7 @@ import { cross, sub, dot } from '../engine/math.js';
 
 // Tile codes (game/tiles.js): kind + room*8 + level*64 + mark*1024.
 const ROCK = 1, FLOOR = 2, HEART = 3, PORTAL = 4;
-const code = { '#': ROCK, '.': FLOOR, H: HEART, P: PORTAL, m: ROCK + 1024, p: FLOOR + 8, s: FLOOR + 16 + 2 * 64, t: FLOOR + 24 };
+const code = { g: 5, a: 6, l: FLOOR + 32, f: FLOOR + 40, '#': ROCK, '.': FLOOR, H: HEART, P: PORTAL, m: ROCK + 1024, p: FLOOR + 8, s: FLOOR + 16 + 2 * 64, t: FLOOR + 24 };
 
 function storeOf(rows, extra = {}) {
   const w = rows[0].length, h = rows.length;
@@ -109,4 +110,38 @@ test('unit cube faces wind outwards', () => {
     const [a, b, d] = [c.idx[t], c.idx[t + 1], c.idx[t + 2]];
     assert.ok(dot(cross(sub(P(b), P(a)), sub(P(d), P(a))), N(a)) > 0);
   }
+});
+
+test('gold veins and artifacts are raised rock with their own look; deep digs take longer', () => {
+  const st = storeOf(['#gaH', '#..P']);
+  const c = cellsOf(st);
+  assert.equal(c(1, 0).h, WALL);
+  assert.equal(c(1, 0).mat, MAT.gold);
+  assert.equal(c(2, 0).mat, MAT.artifact);
+  assert.equal(digTicksAt(0), DIG_TICKS);
+  // A tile in band 2 (row 48+), half dug.
+  const rows = Array.from({ length: 50 }, (_, y) => (y === 0 ? 'H..P' : '####'));
+  const i = 49 * 4 + 1, work = digTicksAt(2) / 2;
+  const deep = storeOf(rows, { digs: [[i, work]] });
+  assert.ok(Math.abs(cellsOf(deep)(1, 49).a[2] - 0.5) < 1e-9);
+});
+
+test('library and golem forge rooms get props and lights', () => {
+  const base = decor(storeOf(['######', '#H..P#', '#....#', '######']));
+  const rooms = decor(storeOf(['######', '#Hll P#'.replace(' ', ''), '#ffff#', '######']));
+  assert.ok(rooms.boxes.n > base.boxes.n + 20, `${rooms.boxes.n} vs ${base.boxes.n}`);
+  assert.ok(rooms.lights.length > base.lights.length);
+});
+
+test('effects: events start shows that end on time; hero events follow the hero', () => {
+  const snap = { heroes: [{ id: 3, x: 4500, y: 2500 }], events: [
+    { t: 'vein', x: 2, y: 3 }, { t: 'artifact', x: 5, y: 6 }, { t: 'resurrect', hero: 3 }, { t: 'arrive', hero: 3 },
+  ] };
+  const fx = effectsOf(snap, 1000);
+  assert.deepEqual(fx.map((e) => [e.t, e.x, e.y]), [['vein', 2.5, 3.5], ['artifact', 5.5, 6.5], ['resurrect', 4.5, 2.5]]);
+  const b = new Boxes(), lights = [];
+  assert.equal(effects(fx, 1500, b, lights).length, 3);
+  assert.ok(b.n > 0 && lights.length === 3);
+  assert.deepEqual(effects(fx, 3000, new Boxes(), []).map((e) => e.t), ['artifact', 'resurrect']);
+  assert.deepEqual(effects(fx, 7000, new Boxes(), []), []);
 });
