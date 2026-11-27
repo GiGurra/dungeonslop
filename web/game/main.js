@@ -4,6 +4,7 @@ import { TOOLS, commandFor } from './tools.js';
 import { Render2D } from './render2d.js';
 import { Render3D } from './render3d.js';
 import { mountHud } from './hud.js';
+import { createTip } from './herotip.js';
 import { mountAudio } from './audio.js';
 
 const store = new Store();
@@ -125,11 +126,16 @@ function frame(t) {
     ui.cursor = k?.t || null; ui.cursorF = k?.f || null; ui.cursorP = k?.p || null; ui.hover = k?.hero || 0;
     if (ui.drag && k?.t) ui.drag.b = k.t;
   }
+  if (ui.hover !== shownHover) { shownHover = ui.hover; ui.changed(); } // the hero list marks them
+  const r = canvas.getBoundingClientRect();
+  tip(ui.hover && !panning ? store.hero(ui.hover) : null, store, r.left + (lastMouse?.[0] || 0), r.top + (lastMouse?.[1] || 0));
   if (!window.__dsNoDraw) view.draw(store, now, ui); // cmd/sim pages draw only when asked (__ds.draw)
   requestAnimationFrame(frame);
 }
 
 mountHud(document.getElementById('hud'), store, ui);
+const tip = createTip(document.body);
+let shownHover = 0;
 mountAudio({ store, ui });
 connect();
 if (new URLSearchParams(location.search).has('test')) { // the test API (window.__ds): cmd/sim, TESTING.md

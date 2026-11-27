@@ -194,7 +194,7 @@ export class Render3D {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (!s) return;
     if (!this.focused) { // start looking at the heart
-      this.setCam({ ...this.cam, tx: s.heart.x + 0.5, tz: s.heart.y + 3 });
+      this.setCam({ ...this.cam, tx: s.heart.x + 0.5, tz: s.heart.y + 1 });
       this.focused = true;
     }
     this.setCam(C.clampTo(this.cam, s.w, s.h));

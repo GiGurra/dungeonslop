@@ -2,6 +2,7 @@
 import { h, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
+import { heroStatus } from './herotext.js';
 import { TOOLS, locked } from './tools.js';
 
 const html = htm.bind(h);
@@ -55,11 +56,12 @@ function Hud({ store, ui }) {
     <div class="heroes panel">
       ${s.heroes.length === 0 && html`<div class="hint">No heroes yet. They'll come.</div>`}
       ${s.heroes.map((x) => html`
-        <div class=${'hero ' + x.state}>
+        <div class=${'hero ' + x.state + (ui.hover === x.id ? ' hover' : '')}>
           <span>${x.name}</span>
           ${x.state === 'dead'
             ? html`<button title="bring them back (they'll remember)" onClick=${() => ui.send({ t: 'cmd', cmd: { t: 'resurrect', id: x.id } })}>Resurrect ${50 * x.lvl}</button>`
-            : html`<span>L${x.lvl} ${x.state === 'gone' ? '☠' : `${x.hp}/${x.maxHp}`} ${x.state}</span>`}
+            : html`<span title=${`dares rooms up to L${x.reach}`}>L${x.lvl} ${x.state === 'gone' ? '☠' : `${x.hp}/${x.maxHp}`}</span>`}
+          <small class="status">${heroStatus(x, store)}</small>
         </div>`)}
     </div>
     ${s.found.length > (ui.relicsSeen || 0) && html`
