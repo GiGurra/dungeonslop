@@ -154,6 +154,10 @@ export class Render3D {
   }
   panEnd() { this.panFrom = null; }
   zoom(k, px, py) { this.setCam(C.zoomAt(this.cam, this.aspect, k, this.ndc(px, py))); }
+  // edgePan: pan by [right, fwd] (-1..1 each, engine/camera.js edgeDir) for dt seconds.
+  edgePan(d, dt) {
+    if (d[0] || d[1]) this.setCam(C.move(this.cam, d[0] * this.cam.dist * 0.9 * dt, d[1] * this.cam.dist * 0.9 * dt));
+  }
   // nudge: keyboard camera, keys a Set of held key names, dt seconds.
   nudge(keys, dt) {
     const sp = this.cam.dist * 0.9 * dt;

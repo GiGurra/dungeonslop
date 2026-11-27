@@ -93,3 +93,10 @@ export function footprint(c, aspect, maxDist = 80) {
     return [r.o[0] + (r.d[0] / h) * maxDist, r.o[2] + (r.d[2] / h) * maxDist];
   });
 }
+
+// edgeDir: the pan direction for a mouse at (x, y) in a w x h view: [right, forward]
+// each -1..1, ramping up over the last 'margin' px at each edge (0 inside).
+export function edgeDir(x, y, w, h, margin = 16) {
+  const ramp = (d) => clamp(1 - d / margin, 0, 1);
+  return [ramp(w - 1 - x) - ramp(x), ramp(y) - ramp(h - 1 - y)];
+}

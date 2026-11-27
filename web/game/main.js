@@ -6,6 +6,7 @@ import { Render3D } from './render3d.js';
 import { mountHud } from './hud.js';
 import { createTip } from './herotip.js';
 import { Minimap } from './minimap.js';
+import { edgeDir } from '../engine/camera.js';
 import { mountAudio } from './audio.js';
 
 const store = new Store();
@@ -70,6 +71,9 @@ function toScreen(fx, fy) {
 }
 
 let panning = false, lastMouse = null;
+let overView = false; // the pointer is on the game view itself (not the HUD, not outside): edge pan
+document.addEventListener('mouseover', (ev) => { overView = ev.target === canvas; });
+document.addEventListener('mouseout', (ev) => { if (!ev.relatedTarget) overView = false; });
 function hover(ev) {
   lastMouse = local(ev);
   const k = view.pick(...lastMouse, store, now);
@@ -121,6 +125,7 @@ function frame(t) {
   now = t;
   if (canvas.width !== Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))) view.resize();
   if (keys.size) view.nudge(keys, dt);
+  if (lastMouse && overView && !panning && document.hasFocus()) view.edgePan(edgeDir(...lastMouse, canvas.clientWidth, canvas.clientHeight), dt);
   // The world moves under a still mouse (and the camera with the keys): re-pick.
   if (lastMouse && !panning) {
     const k = view.pick(...lastMouse, store, now);

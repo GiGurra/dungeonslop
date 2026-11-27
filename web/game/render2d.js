@@ -53,6 +53,7 @@ export class Render2D {
     }
     return { t: { x: Math.floor(fx), y: Math.floor(fy) }, f: { x: fx, y: fy }, p: [fx, 0, fy], hero };
   }
+  edgePan(d, dt) { const sp = (600 / this.cam.scale) * dt; this.cam.x += d[0] * sp; this.cam.y -= d[1] * sp; }
   focus(x, y) { this.cam.x = x; this.cam.y = y; }
   footprint() {
     const { cam, canvas } = this, hw = canvas.clientWidth / 2 / cam.scale, hh = canvas.clientHeight / 2 / cam.scale;

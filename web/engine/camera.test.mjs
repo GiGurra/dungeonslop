@@ -109,3 +109,13 @@ test('raySphere and rayCapsule', () => {
   near(rayCapsule({ o: [0, 1.5, -5], d: [0, 0, 1] }, [0, 0, 0], 2, 0.5), 4.5);
   assert.equal(rayCapsule({ o: [0, 2.6, -5], d: [0, 0, 1] }, [0, 0, 0], 2, 0.5), null);
 });
+
+test('edgeDir: still inside, full speed at the edges, ramps between', async () => {
+  const { edgeDir } = await import('./camera.js');
+  assert.deepEqual(edgeDir(400, 300, 800, 600), [0, 0]);
+  assert.deepEqual(edgeDir(0, 300, 800, 600), [-1, 0]);
+  assert.deepEqual(edgeDir(799, 0, 800, 600), [1, 1]); // top-right: right and forward (up the screen)
+  assert.deepEqual(edgeDir(400, 599, 800, 600), [0, -1]);
+  const [r] = edgeDir(8, 300, 800, 600, 16);
+  assert.ok(r < 0 && r > -1);
+});
