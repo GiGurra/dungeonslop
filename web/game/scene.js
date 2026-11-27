@@ -2,7 +2,7 @@
 // decoration (room props, torches) and the moving things (figures, the heart, the
 // portal, the hand), as box instances and lights. Pure: store and time in, data out,
 // so it is testable headless (game/scene.test.mjs); game/render3d.js only uploads it.
-import { matOf, depthOf } from '../assets/materials.js';
+import { matOf, depthOf, MAT } from '../assets/materials.js';
 import { HERO, GREMLIN, HAND } from '../assets/models.js';
 import { walkable } from './tiles.js';
 import { chain, translate, rotY, rotX, rotZ } from '../engine/math.js';
@@ -32,11 +32,15 @@ export function cellsOf(store) {
     const work = digs.get(i);
     return {
       h: solid(t) ? WALL : 0,
-      mat: matOf(t),
+      mat: onDais(s, x, z, t) ? MAT.heart : matOf(t),
       a: [t.mark ? 1 : 0, t.level || 0, work ? 1 - work / digTicksAt(depthOf(z)) : 0],
     };
   };
 }
+
+// onDais: plain floor next to the Heart is part of its fleshy dais (3x3).
+export const onDais = (s, x, z, t) =>
+  t && t.kind === 'floor' && (!t.room || t.room === 'none') && Math.abs(x - s.heart.x) <= 1 && Math.abs(z - s.heart.y) <= 1;
 
 // meshKey changes whenever the tile mesh must be rebuilt.
 export function meshKey(store) {
@@ -78,6 +82,16 @@ export function decor(store) {
     b.push(f, [0, 0.06, 0], [0.09, 0.06, 0.09], [0.25, 0.25, 0.28]);
     b.push(f, [0, 0.14, 0], [0.07, 0.1, 0.07], [1.0, 0.6, 0.15], 1);
     lights.push({ p: [t.x - t.dx * 0.35, t.y + 0.15, t.z - t.dz * 0.35], r: 5.5, col: TORCH_LIGHT, flicker: 0.3 });
+  }
+  // The Heart's chamber: a pillar with a glowing crystal at each corner of its dais.
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = s.heart.x + dx, z = s.heart.y + dz;
+    if (!onDais(s, x, z, store.tile(x, z))) continue;
+    const cx = x + 0.5 - dx * 0.1, cz = z + 0.5 - dz * 0.1;
+    b.push(null, [cx, 0.05, cz], [0.32, 0.1, 0.32], [0.3, 0.22, 0.22]);
+    b.push(null, [cx, 0.4, cz], [0.18, 0.7, 0.18], [0.35, 0.26, 0.25]);
+    b.push(null, [cx, 0.78, cz], [0.26, 0.06, 0.26], [0.3, 0.22, 0.22]);
+    b.push(chain(translate(cx, 0.92, cz), rotY(0.785)), [0, 0, 0], [0.1, 0.2, 0.1], [1.0, 0.2, 0.3], 0.9);
   }
   const tile = (x, z) => store.tile(x, z);
   for (let z = 0; z < s.h; z++) {
@@ -227,10 +241,10 @@ export function dynamic(store, now, view, facings = new Map()) {
   const t = now / 1000;
   // The Dungeon Heart: a beating box heart over a plinth, and its red light.
   const hx = s.heart.x + 0.5, hz = s.heart.y + 0.5;
-  const beat = 1 + 0.12 * Math.max(0, Math.sin(t * 3)) ** 8;
+  const beat = 1.35 * (1 + 0.12 * Math.max(0, Math.sin(t * 3)) ** 8);
   b.push(null, [hx, 0.08, hz], [0.8, 0.16, 0.8], [0.25, 0.2, 0.22]);
   b.push(null, [hx, 0.25, hz], [0.5, 0.18, 0.5], [0.32, 0.26, 0.28]);
-  const hf = chain(translate(hx, 0.75 + 0.05 * Math.sin(t), hz), rotY(t * 0.5), [beat, 0, 0, 0, 0, beat, 0, 0, 0, 0, beat, 0, 0, 0, 0, 1]);
+  const hf = chain(translate(hx, 0.85 + 0.05 * Math.sin(t), hz), rotY(t * 0.5), [beat, 0, 0, 0, 0, beat, 0, 0, 0, 0, beat, 0, 0, 0, 0, 1]);
   const red = [0.9, 0.12, 0.18];
   b.push(chain(hf, rotZ(0.785)), [0, 0, 0], [0.32, 0.32, 0.3], red, 0.6);
   b.push(hf, [-0.12, 0.15, 0], [0.22, 0.22, 0.28], red, 0.6);

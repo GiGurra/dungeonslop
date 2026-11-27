@@ -141,8 +141,9 @@ vec3 treasureFloor(vec2 p){
 vec3 fleshFloor(vec2 p, float t){
   float beat = pow(max(0.0, sin(t*3.0)), 8.0);
   float v = ridge(p*2.0 + vec2(0.0, t*0.1), 0.08);
-  vec3 c = mix(vec3(0.25, 0.05, 0.07), vec3(0.4, 0.08, 0.1), fbm(p*3.0));
-  return c + vec3(0.9, 0.15, 0.2) * v * (0.35 + 0.5*beat);
+  vec3 c = mix(vec3(0.16, 0.06, 0.06), vec3(0.28, 0.09, 0.09), fbm(p*3.0));
+  gEmit = max(gEmit, v * beat * 0.4);
+  return c + vec3(0.6, 0.1, 0.14) * v * (0.25 + 0.45*beat);
 }
 
 vec3 portalFloor(vec2 p, vec2 cell, float t){

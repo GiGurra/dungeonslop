@@ -145,3 +145,16 @@ test('effects: events start shows that end on time; hero events follow the hero'
   assert.deepEqual(effects(fx, 3000, new Boxes(), []).map((e) => e.t), ['artifact', 'resurrect']);
   assert.deepEqual(effects(fx, 7000, new Boxes(), []), []);
 });
+
+test('the Heart sits on a 3x3 dais of plain floor, with corner pillars', async () => {
+  const { onDais } = await import('./scene.js');
+  const st = storeOf(['#####', '#...#', '#.Hp#', '#...#', '#####']);
+  const c = cellsOf(st);
+  assert.equal(c(1, 1).mat, MAT.heart); // plain floor next to the heart
+  assert.equal(c(3, 2).mat, MAT.pen); // a room keeps its own floor
+  assert.equal(c(0, 0).mat, MAT.rock);
+  assert.ok(!onDais(st.cur, 0, 2, st.tile(0, 2)));
+  // Four corners, four pillars of four boxes each, compared with no free corners.
+  const cramped = storeOf(['###', '#H#', '#P#']);
+  assert.ok(decor(st).boxes.n >= decor(cramped).boxes.n + 16);
+});
