@@ -58,7 +58,7 @@ export function install(d) {
       return p && toScreen(p.x, p.y);
     },
     // draw renders one frame now (a snapshot's PNG shows this).
-    draw() { view.draw(store, cam, d.now(), ui); return true; },
+    draw() { view.draw(store, d.now(), ui); return true; },
   };
   window.__ds = api;
 }

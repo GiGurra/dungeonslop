@@ -32,9 +32,27 @@ jobs:
       - name: build
         run: go build -o dungeonslop .
 
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: sim scenarios (headless Chrome, lockstep)
+        run: go run ./cmd/sim
+      - name: snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-snapshots
+          path: out/snapshots
+          if-no-files-found: ignore
+
   ci:
-    needs: [test]
+    needs: [test, sim]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.test.result }}" = success
+      - run: test "${{ needs.test.result }}" = success && test "${{ needs.sim.result }}" = success

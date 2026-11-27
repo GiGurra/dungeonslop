@@ -1,0 +1,237 @@
+// What the 3D view draws, as data: the tile cells for the grid mesh, the static
+// decoration (room props, torches) and the moving things (figures, the heart, the
+// portal, the hand), as box instances and lights. Pure: store and time in, data out,
+// so it is testable headless (game/scene.test.mjs); game/render3d.js only uploads it.
+import { matOf } from '../assets/materials.js';
+import { HERO, GREMLIN, HAND } from '../assets/models.js';
+import { walkable } from './tiles.js';
+import { chain, translate, rotY, rotX, rotZ } from '../engine/math.js';
+import { Boxes } from '../engine/boxes.js';
+
+export const DIG_TICKS = 15; // sim.DigTicks: work per dug tile
+export const WALL = 1; // block height in tiles
+const SEED = 0x5eed; // the decoration's seed (torches, coins)
+
+// hash gives a stable 0..1 per (x, y, salt).
+export function hash(x, y, s = 0) {
+  let h = (x * 374761393 + y * 668265263 + (s + SEED) * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+export const solid = (t) => !t || t.kind === 'rock' || t.kind === 'bedrock';
+
+// cellsOf returns the gridMesh cell function for the store's tiles.
+export function cellsOf(store) {
+  const s = store.cur;
+  const digs = new Map((s?.digs || []).map(([i, n]) => [i, n]));
+  return (x, z) => {
+    const t = store.tile(x, z);
+    const i = z * s.w + x;
+    const work = digs.get(i);
+    return {
+      h: solid(t) ? WALL : 0,
+      mat: matOf(t),
+      a: [t.mark ? 1 : 0, t.level || 0, work ? 1 - work / DIG_TICKS : 0],
+    };
+  };
+}
+
+// meshKey changes whenever the tile mesh must be rebuilt.
+export function meshKey(store) {
+  const s = store.cur;
+  if (!s) return '';
+  return `${s.tilesVer}|${(s.digs || []).map(([i, n]) => i * 64 + n).join(',')}`;
+}
+
+const DIRS = [[0, -1], [-1, 0], [1, 0], [0, 1]];
+
+// torches: wall torches where a floor tile meets rock. A torch's place depends only on
+// its own tile and wall (a lattice + seeded hash), so digging elsewhere never moves it.
+export function torches(store) {
+  const s = store.cur, out = [];
+  for (let z = 0; z < s.h; z++) {
+    for (let x = 0; x < s.w; x++) {
+      const t = store.tile(x, z);
+      if (!walkable(t) || (x + z) % 3 !== 0) continue;
+      for (let d = 0; d < 4; d++) {
+        const [dx, dz] = DIRS[d];
+        const n = store.tile(x + dx, z + dz);
+        if (!n || n.kind !== 'rock' || hash(x, z, d) > 0.55) continue;
+        out.push({ x: x + 0.5 + dx * 0.47, y: 0.7, z: z + 0.5 + dz * 0.47, dx, dz });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+const TORCH_LIGHT = [1.0, 0.55, 0.22];
+
+// decor: the static props (rebuilt with the mesh): {boxes, lights}.
+export function decor(store) {
+  const s = store.cur, b = new Boxes(), lights = [];
+  for (const t of torches(store)) {
+    const f = chain(translate(t.x, t.y, t.z), rotY(Math.atan2(t.dx, t.dz)), rotX(-0.35));
+    b.push(f, [0, -0.08, 0], [0.05, 0.22, 0.05], [0.3, 0.2, 0.1]);
+    b.push(f, [0, 0.06, 0], [0.09, 0.06, 0.09], [0.25, 0.25, 0.28]);
+    b.push(f, [0, 0.14, 0], [0.07, 0.1, 0.07], [1.0, 0.6, 0.15], 1);
+    lights.push({ p: [t.x - t.dx * 0.35, t.y + 0.15, t.z - t.dz * 0.35], r: 5.5, col: TORCH_LIGHT, flicker: 0.3 });
+  }
+  const tile = (x, z) => store.tile(x, z);
+  for (let z = 0; z < s.h; z++) {
+    for (let x = 0; x < s.w; x++) {
+      const t = tile(x, z);
+      const lv = Math.max(1, t.level || 1);
+      if (t.room === 'spikes') {
+        const ht = 0.14 + 0.04 * lv;
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+          const cx = x + 0.2 + i * 0.3, cz = z + 0.2 + j * 0.3;
+          b.push(null, [cx, ht * 0.35, cz], [0.07, ht * 0.7, 0.07], [0.45, 0.45, 0.5]);
+          b.push(chain(translate(cx, ht * 0.75, cz), rotY(0.785)), [0, 0, 0], [0.035, ht * 0.5, 0.035], [0.85, 0.85, 0.92], 0.1);
+        }
+      } else if (t.room === 'pen') {
+        // Bars along the pen's rim facing open floor, a gap in the middle for the door.
+        for (let d = 0; d < 4; d++) {
+          const [dx, dz] = DIRS[d];
+          const n = tile(x + dx, z + dz);
+          if (!n || n.room === 'pen' || solid(n)) continue;
+          const ex = x + 0.5 + dx * 0.46, ez = z + 0.5 + dz * 0.46;
+          const ht = 0.45 + 0.05 * lv;
+          for (let k = 0; k < 7; k++) {
+            const o = -0.42 + k * 0.14;
+            if (Math.abs(o) < 0.1 && hash(x, z, 9 + d) < 0.5) continue; // the door
+            b.push(null, [ex + dz * o, ht / 2, ez + dx * o], [0.035, ht, 0.035], [0.3, 0.3, 0.33]);
+          }
+          b.push(null, [ex, ht, ez], [dz ? 0.95 : 0.05, 0.05, dx ? 0.95 : 0.05], [0.25, 0.22, 0.2]);
+        }
+      } else if (t.room === 'treasure' && t.gold) {
+        const n = Math.min(t.gold, 40);
+        for (let i = 0; i < n; i++) {
+          // A pile: coins settle in rings, higher layers nearer the middle.
+          const layer = Math.floor(Math.sqrt(i / 3));
+          const a = hash(x, z, i) * 6.283, r = (0.36 - layer * 0.08) * Math.sqrt(hash(x, z, i + 100));
+          b.push(chain(translate(x + 0.5 + Math.cos(a) * r, 0.02 + layer * 0.045, z + 0.5 + Math.sin(a) * r), rotY(a)),
+            [0, 0, 0], [0.11, 0.04, 0.11], [1.0, 0.78, 0.2], 0.2);
+        }
+        if (n > 0) lights.push({ p: [x + 0.5, 0.4, z + 0.5], r: 1.6, col: [0.5, 0.38, 0.08], flicker: 0 });
+      }
+    }
+  }
+  return { boxes: b, lights };
+}
+
+// facing: the yaw a figure faces, from its motion (keeps last when standing still).
+export function facing(prev, cur, last = 0) {
+  if (!prev || !cur) return last;
+  const dx = cur.x - prev.x, dz = cur.y - prev.y;
+  return Math.abs(dx) + Math.abs(dz) < 1e-6 ? last : Math.atan2(dx, dz);
+}
+
+// pick returns the vary choice for a figure: the model's list, seeded by id.
+const pickVar = (model, name, id) => { const l = model.vary[name]; return l[Math.floor(hash(id, 7, name.length) * l.length)]; };
+
+// figure pushes a posed box model: at p (x, y, z), facing yaw, swing phase ph and amount
+// amp (walking), work: a fast arm swing (digging, fighting); extra: frame after the base.
+export function figure(b, model, id, p, yaw, o = {}) {
+  const { ph = 0, amp = 0, work = 0, extra = null, tint = null, emit = 0, size = 1 } = o;
+  let base = chain(translate(p[0], p[1], p[2]), rotY(yaw));
+  if (extra) base = chain(base, extra);
+  if (size !== 1) base = chain(base, [size, 0, 0, 0, 0, size, 0, 0, 0, 0, size, 0, 0, 0, 0, 1]);
+  const sw = Math.sin(ph) * amp;
+  const swing = { legL: sw, legR: -sw, armL: -sw * 0.8, armR: work ? -1.2 - Math.sin(work) * 0.9 : sw * 0.8 };
+  for (const part of model.parts) {
+    let col = typeof part.col === 'string' ? pickVar(model, part.col, id) : part.col;
+    if (tint) col = [col[0] * tint[0], col[1] * tint[1], col[2] * tint[2]];
+    let f = base;
+    const a = part.g ? swing[part.g] : 0;
+    if (a) {
+      // Swing about the top of the limb the part hangs from (its group's pivot).
+      const py = part.g.startsWith('leg') ? 0.3 * model.height / 0.8 : 0.55 * model.height / 0.8;
+      f = chain(base, translate(0, py, 0), rotX(a), translate(0, -py, 0));
+    }
+    b.push(f, part.c, part.s, col, Math.max(emit, part.emit || 0));
+  }
+}
+
+// bar pushes an HP bar (frac 0..1) at p, turned to face a camera at yaw camYaw.
+export function bar(b, p, frac, camYaw) {
+  const f = chain(translate(p[0], p[1], p[2]), rotY(camYaw));
+  b.push(f, [0, 0, 0], [0.52, 0.07, 0.02], [0.12, 0.02, 0.02], 1);
+  const w = 0.5 * Math.max(0, Math.min(1, frac));
+  const col = frac > 0.5 ? [0.45, 0.85, 0.3] : frac > 0.25 ? [0.95, 0.75, 0.2] : [1.0, 0.3, 0.2];
+  if (w > 0) b.push(f, [-0.25 + w / 2, 0, 0.012], [w, 0.05, 0.01], col, 1);
+}
+
+// dynamic: everything that moves this frame: {boxes, lights}.
+//   view: {yaw (camera), cursor: [x, y, z] world point under the mouse | null, hover: hero id}
+//   facings: a Map id -> yaw the caller keeps between frames.
+export function dynamic(store, now, view, facings = new Map()) {
+  const s = store.cur, b = new Boxes(), lights = [];
+  const t = now / 1000;
+  // The Dungeon Heart: a beating box heart over a plinth, and its red light.
+  const hx = s.heart.x + 0.5, hz = s.heart.y + 0.5;
+  const beat = 1 + 0.12 * Math.max(0, Math.sin(t * 3)) ** 8;
+  b.push(null, [hx, 0.08, hz], [0.8, 0.16, 0.8], [0.25, 0.2, 0.22]);
+  b.push(null, [hx, 0.25, hz], [0.5, 0.18, 0.5], [0.32, 0.26, 0.28]);
+  const hf = chain(translate(hx, 0.75 + 0.05 * Math.sin(t), hz), rotY(t * 0.5), [beat, 0, 0, 0, 0, beat, 0, 0, 0, 0, beat, 0, 0, 0, 0, 1]);
+  const red = [0.9, 0.12, 0.18];
+  b.push(chain(hf, rotZ(0.785)), [0, 0, 0], [0.32, 0.32, 0.3], red, 0.6);
+  b.push(hf, [-0.12, 0.15, 0], [0.22, 0.22, 0.28], red, 0.6);
+  b.push(hf, [0.12, 0.15, 0], [0.22, 0.22, 0.28], red, 0.6);
+  lights.push({ p: [hx, 1.1, hz], r: 7, col: [1.4 * beat, 0.25, 0.3], flicker: 0 });
+  // The portal: a ring of stones turning over its tile, a cold glow.
+  const px = s.portal.x + 0.5, pz = s.portal.y + 0.5;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * 6.283 + t * 0.6;
+    b.push(chain(translate(px + Math.cos(a) * 0.38, 0.12 + 0.06 * Math.sin(a * 3 + t * 2), pz + Math.sin(a) * 0.38), rotY(-a)),
+      [0, 0, 0], [0.1, 0.12, 0.08], [0.45, 0.75, 1.2], 0.7);
+  }
+  b.push(chain(translate(px, 0.5, pz), rotY(t * 1.7), rotX(t * 1.1)), [0, 0, 0], [0.16, 0.16, 0.16], [0.6, 0.9, 1.4], 1);
+  lights.push({ p: [px, 0.8, pz], r: 5.5, col: [0.35, 0.6, 1.2], flicker: 0.15 });
+
+  const prevOf = (list, id) => store.prev?.[list].find((e) => e.id === id);
+  for (const m of s.minions) {
+    const p = store.pos('minions', m.id, now);
+    const yaw = facing(prevOf('minions', m.id), m, facings.get('m' + m.id) ?? 0);
+    facings.set('m' + m.id, yaw);
+    const moving = m.state === 'walking';
+    figure(b, GREMLIN, m.id, [p.x, 0, p.y], yaw, {
+      ph: t * 14 + m.id, amp: moving ? 0.7 : 0, work: m.state === 'digging' ? t * 12 + m.id : 0,
+    });
+  }
+  for (const h of s.heroes) {
+    if (h.state === 'town' || h.state === 'carried') continue;
+    const p = store.pos('heroes', h.id, now);
+    const yaw = facing(prevOf('heroes', h.id), h, facings.get('h' + h.id) ?? 0);
+    facings.set('h' + h.id, yaw);
+    const hover = h.id === view.hover;
+    if (h.state === 'dead') {
+      figure(b, HERO, h.id, [p.x, 0.09, p.y], yaw, { extra: chain(rotX(-1.5708), translate(0, 0, -0.09)), tint: [0.55, 0.55, 0.6], emit: hover ? 0.3 : 0 });
+      continue;
+    }
+    const prev = prevOf('heroes', h.id);
+    const moving = prev && Math.abs(prev.x - h.x) + Math.abs(prev.y - h.y) > 0;
+    figure(b, HERO, h.id, [p.x, 0, p.y], yaw, {
+      ph: t * 11 + h.id, amp: moving ? 0.6 : 0, work: h.state === 'attempting' ? t * 9 + h.id : 0,
+      emit: hover ? 0.3 : 0, size: 0.9 + 0.04 * Math.min(h.lvl, 5),
+    });
+    bar(b, [p.x, 1.0, p.y], h.hp / h.maxHp, view.yaw);
+  }
+  // The hand: always at the cursor with its own little light; a carried hero dangles.
+  if (view.cursor) {
+    const [cx, cy, cz] = view.cursor;
+    const held = s.hand ? s.heroes.find((h) => h.id === s.hand) : null;
+    const hy = cy + (held ? 1.7 : 0.9);
+    figure(b, HAND, 0, [cx, hy, cz], view.yaw + Math.PI, {});
+    if (held) {
+      const wob = Math.sin(t * 6) * 0.25;
+      // Hanging by the collar: feet down, swinging under the hand.
+      figure(b, HERO, held.id, [cx, hy - 0.05, cz], view.yaw, {
+        extra: chain(rotZ(wob), translate(0, -0.85, 0)), ph: t * 20, amp: 0.9, emit: 0.15,
+      });
+    }
+    lights.push({ p: [cx, cy + 1.6, cz], r: 4.5, col: [0.9, 0.7, 0.5], flicker: 0.05 });
+  }
+  return { boxes: b, lights };
+}

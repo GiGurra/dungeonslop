@@ -34,6 +34,7 @@ function Hud({ store, ui }) {
     const f = () => setN((n) => n + 1);
     store.listeners.add(f);
     ui.listeners.add(f);
+    f(); // effects run after a frame: a snapshot may have come in since the first render
     return () => { store.listeners.delete(f); ui.listeners.delete(f); };
   }, []);
   const s = store.cur;

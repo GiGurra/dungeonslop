@@ -1,0 +1,11 @@
+{"description": "pick the pen in the toolbar, drag it onto dug floor", "seed": 1, "steps": [
+  {"click": ".tools button", "text": "Monster Pen"},
+  {"expect": {"path": "ui.tool", "eq": "pen"}},
+  {"drag": [[18, 14], [19, 14]]},
+  {"ticks": 1},
+  {"expect": {"path": "tile.18.14.room", "eq": "pen"}},
+  {"expect": {"path": "tile.19.14.room", "eq": "pen"}},
+  {"expect": {"path": "tile.20.14.room", "eq": "none"}},
+  {"expect": {"path": "mana", "lt": 400}},
+  {"snapshot": "pen"}
+]}

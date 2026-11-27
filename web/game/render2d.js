@@ -18,6 +18,45 @@ export class Render2D {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.cam = { x: 20.5, y: 12, scale: 28 };
+  }
+
+  // The view interface (as game/render3d.js): camera controls and picking, CSS px
+  // relative to the canvas.
+  panStart(px, py) { this.panFrom = { px, py, x: this.cam.x, y: this.cam.y }; }
+  panTo(px, py) {
+    const f = this.panFrom;
+    if (!f) return;
+    this.cam.x = f.x - (px - f.px) / this.cam.scale;
+    this.cam.y = f.y - (py - f.py) / this.cam.scale;
+  }
+  panEnd() { this.panFrom = null; }
+  zoom(k) { this.cam.scale = Math.max(8, Math.min(96, this.cam.scale / k)); }
+  nudge(keys, dt) {
+    const sp = (600 / this.cam.scale) * dt, k = (...ns) => ns.some((n) => keys.has(n));
+    if (k('d', 'ArrowRight')) this.cam.x += sp;
+    if (k('a', 'ArrowLeft')) this.cam.x -= sp;
+    if (k('w', 'ArrowUp')) this.cam.y -= sp;
+    if (k('s', 'ArrowDown')) this.cam.y += sp;
+  }
+  // pick: {t: tile, f: point in tiles, p: world point (x, 0, y), hero: id under it}.
+  pick(px, py, store, now) {
+    const { cam, canvas } = this;
+    const fx = cam.x + (px - canvas.clientWidth / 2) / cam.scale;
+    const fy = cam.y + (py - canvas.clientHeight / 2) / cam.scale;
+    let hero = 0, bestD = 0.5;
+    for (const h of store.cur?.heroes || []) {
+      if (h.state === 'dead' || h.state === 'gone' || h.state === 'town' || h.state === 'carried') continue;
+      const p = store.pos('heroes', h.id, now);
+      const d = Math.hypot(p.x - fx, p.y - fy);
+      if (d < bestD) { hero = h.id; bestD = d; }
+    }
+    return { t: { x: Math.floor(fx), y: Math.floor(fy) }, f: { x: fx, y: fy }, p: [fx, 0, fy], hero };
+  }
+  // toScreen: a point in tiles to CSS px relative to the canvas (pick's inverse).
+  toScreen(fx, fy) {
+    const { cam, canvas } = this;
+    return { x: canvas.clientWidth / 2 + (fx - cam.x) * cam.scale, y: canvas.clientHeight / 2 + (fy - cam.y) * cam.scale };
   }
 
   resize() {
@@ -28,9 +67,9 @@ export class Render2D {
     this.dpr = dpr;
   }
 
-  // draw one frame. cam: {x, y, scale} (tile at screen centre, CSS px per tile).
-  draw(store, cam, now, ui) {
-    const { ctx, canvas } = this;
+  // draw one frame. this.cam: {x, y, scale} (tile at screen centre, CSS px per tile).
+  draw(store, now, ui) {
+    const { ctx, canvas, cam } = this;
     const s = store.cur;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#120c0a';

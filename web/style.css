@@ -16,7 +16,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .panel { pointer-events: auto; background: var(--panel); border: 1px solid #5a4030; border-radius: 6px; padding: 8px 10px; }
 .top { position: absolute; top: 10px; left: 10px; display: flex; gap: 16px; align-items: center; }
 .top b { color: var(--mana); }
-.tools { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+.tools { pointer-events: auto; position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
 .tools button { white-space: nowrap; font: inherit; color: var(--ink); background: #2a1c16; border: 1px solid #5a4030; border-radius: 4px; padding: 6px 10px; cursor: pointer; }
 .tools button.on { background: var(--accent); border-color: #ff8090; color: #fff; }
 .tools button small { color: var(--dim); margin-left: 4px; }

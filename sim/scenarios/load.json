@@ -1,0 +1,10 @@
+{"description": "the page loads, connects and the clock moves only when stepped", "seed": 1, "steps": [
+  {"expect": {"path": "tick", "eq": 1}},
+  {"expect": {"path": "tile.20.16.kind", "eq": "heart"}},
+  {"expect": {"path": "ui.tool", "eq": "dig"}},
+  {"frames": 500},
+  {"expect": {"path": "tick", "eq": 1}},
+  {"ticks": 10},
+  {"expect": {"path": "tick", "eq": 11}},
+  {"snapshot": "start"}
+]}

@@ -1,0 +1,16 @@
+{"description": "the hand picks a hero up where it is drawn and puts them down", "seed": 1, "steps": [
+  {"until": {"path": "heroes[state=seeking].#", "eq": 1}, "max": 200},
+  {"ticks": 5},
+  {"key": "8"},
+  {"expect": {"path": "ui.tool", "eq": "hand"}},
+  {"clickHero": 5},
+  {"ticks": 1},
+  {"expect": {"path": "hand", "eq": 5}},
+  {"expect": {"path": "heroes.0.state", "eq": "carried"}},
+  {"snapshot": "carried"},
+  {"clickTile": [21, 16]},
+  {"ticks": 1},
+  {"expect": {"path": "hand", "eq": 0}},
+  {"expect": {"path": "heroes.0.state", "ne": "carried"}},
+  {"snapshot": "dropped"}
+]}

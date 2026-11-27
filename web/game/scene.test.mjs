@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Store } from './state.js';
+import { cellsOf, meshKey, torches, decor, dynamic, facing, DIG_TICKS, WALL } from './scene.js';
+import { MAT } from '../assets/materials.js';
+import { gridMesh } from '../engine/gridmesh.js';
+import { BOX_FLOATS, unitCube } from '../engine/boxes.js';
+import { cross, sub, dot } from '../engine/math.js';
+
+// Tile codes (game/tiles.js): kind + room*8 + level*64 + mark*1024.
+const ROCK = 1, FLOOR = 2, HEART = 3, PORTAL = 4;
+const code = { '#': ROCK, '.': FLOOR, H: HEART, P: PORTAL, m: ROCK + 1024, p: FLOOR + 8, s: FLOOR + 16 + 2 * 64, t: FLOOR + 24 };
+
+function storeOf(rows, extra = {}) {
+  const w = rows[0].length, h = rows.length;
+  const tiles = rows.join('').split('').map((c) => code[c]);
+  const find = (c) => { const i = rows.join('').indexOf(c); return { x: i % w, y: Math.floor(i / w) }; };
+  const s = new Store();
+  s.apply({ tick: 1, w, h, tilesVer: 1, tiles, gold: [], digs: [], heroes: [], minions: [], events: [], hand: 0,
+    heart: find('H'), portal: find('P'), ...extra }, 0);
+  return s;
+}
+
+const MAP = [
+  '##########',
+  '#H..pp..P#',
+  '#...pp...#',
+  '#..ss.tt.#',
+  '#m########',
+];
+
+test('cells: rock is raised, floor sunken, rooms and marks carried to the shader', () => {
+  const st = storeOf(MAP, { digs: [[41, 5]] });
+  const c = cellsOf(st);
+  assert.equal(c(0, 0).h, WALL);
+  assert.equal(c(2, 1).h, 0);
+  assert.equal(c(4, 1).mat, MAT.pen);
+  assert.equal(c(3, 3).mat, MAT.spikes);
+  assert.equal(c(3, 3).a[1], 2); // level
+  assert.equal(c(1, 1).mat, MAT.heart);
+  assert.deepEqual(c(1, 4).a.slice(0, 1), [1]); // marked
+  assert.ok(Math.abs(c(1, 4).a[2] - (1 - 5 / DIG_TICKS)) < 1e-9); // being dug
+  assert.equal(c(2, 4).a[2], 0);
+  // The mesh builds and has sides where rock meets floor.
+  const m = gridMesh(st.cur.w, st.cur.h, c);
+  assert.ok(m.quads > 50);
+});
+
+test('meshKey changes with the tiles and the dig progress, not otherwise', () => {
+  const a = storeOf(MAP), k = meshKey(a);
+  const b = storeOf(MAP); assert.equal(meshKey(b), k);
+  assert.notEqual(meshKey(storeOf(MAP, { tilesVer: 2 })), k);
+  assert.notEqual(meshKey(storeOf(MAP, { digs: [[41, 3]] })), k);
+});
+
+test('torches: on walls next to floor, stable when rock is dug elsewhere', () => {
+  const st = storeOf(MAP);
+  const ts = torches(st);
+  assert.ok(ts.length >= 2, `only ${ts.length} torches`);
+  for (const t of ts) {
+    const wall = st.tile(Math.floor(t.x + t.dx * 0.1), Math.floor(t.z + t.dz * 0.1));
+    assert.equal(wall.kind, 'rock');
+  }
+  // Dig a rock tile far from them: the existing torches stay put.
+  const rows = MAP.slice(); rows[4] = '#m#######.';
+  const after = torches(storeOf(rows));
+  for (const t of ts) assert.ok(after.some((u) => u.x === t.x && u.z === t.z), 'a torch moved');
+});
+
+test('decor: spikes per spike tile, bars on the pen rim, gold piles grow with the gold', () => {
+  const st = storeOf(MAP);
+  const none = decor(st).boxes.n;
+  const rich = storeOf(MAP, { gold: [[36, 3], [37, 30]] });
+  const gold = decor(rich).boxes.n - none;
+  assert.equal(gold, 33);
+  assert.ok(decor(rich).lights.length > decor(st).lights.length);
+  // A map without pens or spikes has fewer props.
+  const plain = storeOf(MAP.map((r) => r.replace(/[pst]/g, '.')));
+  assert.ok(decor(plain).boxes.n < none - 18);
+});
+
+test('dynamic: heroes drawn with HP bars, carried ones only at the cursor', () => {
+  const hero = (id, state) => ({ id, name: 'X', lvl: 1, hp: 5, maxHp: 10, state, x: 2500, y: 1500 });
+  const base = dynamic(storeOf(MAP), 0, { yaw: 0, cursor: null, hover: 0 }).boxes.n;
+  const one = dynamic(storeOf(MAP, { heroes: [hero(1, 'seeking')] }), 0, { yaw: 0, cursor: null, hover: 0 }).boxes.n;
+  assert.ok(one - base > 10); // a figure + a bar
+  const carried = storeOf(MAP, { heroes: [hero(1, 'carried')], hand: 1 });
+  assert.equal(dynamic(carried, 0, { yaw: 0, cursor: null, hover: 0 }).boxes.n, base);
+  const atCursor = dynamic(carried, 0, { yaw: 0, cursor: [3, 0, 2], hover: 0 });
+  assert.ok(atCursor.boxes.n > one); // the hand + the dangling hero
+  // Every box's matrix is finite.
+  const d = atCursor.boxes.data;
+  for (let i = 0; i < d.length; i++) assert.ok(Number.isFinite(d[i]));
+  assert.equal(d.length % BOX_FLOATS, 0);
+});
+
+test('facing follows motion and keeps the last yaw when standing', () => {
+  assert.equal(facing({ x: 0, y: 0 }, { x: 0, y: 5 }, 1), 0); // +z
+  assert.ok(Math.abs(facing({ x: 0, y: 0 }, { x: 5, y: 0 }) - Math.PI / 2) < 1e-9);
+  assert.equal(facing({ x: 1, y: 1 }, { x: 1, y: 1 }, 0.7), 0.7);
+  assert.equal(facing(null, { x: 1, y: 1 }, 0.3), 0.3);
+});
+
+test('unit cube faces wind outwards', () => {
+  const c = unitCube();
+  const P = (i) => [c.data[i * 6], c.data[i * 6 + 1], c.data[i * 6 + 2]];
+  const N = (i) => [c.data[i * 6 + 3], c.data[i * 6 + 4], c.data[i * 6 + 5]];
+  for (let t = 0; t < c.idx.length; t += 3) {
+    const [a, b, d] = [c.idx[t], c.idx[t + 1], c.idx[t + 2]];
+    assert.ok(dot(cross(sub(P(b), P(a)), sub(P(d), P(a))), N(a)) > 0);
+  }
+});

@@ -1,0 +1,12 @@
+{"description": "drag with the dig tool marks rock; the gremlins dig it out", "seed": 1, "steps": [
+  {"key": "1"},
+  {"drag": [[23, 16], [25, 16]]},
+  {"ticks": 1},
+  {"expect": {"path": "tile.23.16.mark", "eq": true}},
+  {"expect": {"path": "tile.25.16.mark", "eq": true}},
+  {"expect": {"path": "tile.23.15.mark", "eq": false}},
+  {"snapshot": "marked"},
+  {"until": {"path": "tile.25.16.kind", "eq": "floor"}, "max": 300},
+  {"expect": {"path": "tile.26.16.kind", "eq": "rock"}},
+  {"snapshot": "dug"}
+]}

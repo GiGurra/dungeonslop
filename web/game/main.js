@@ -2,13 +2,21 @@
 import { Store } from './state.js';
 import { TOOLS, commandFor } from './tools.js';
 import { Render2D } from './render2d.js';
+import { Render3D } from './render3d.js';
 import { mountHud } from './hud.js';
 import { mountAudio } from './audio.js';
 
 const store = new Store();
 const canvas = document.getElementById('view');
-const view = new Render2D(canvas);
-const cam = { x: 20.5, y: 12, scale: 28 };
+// The 3D view, or the flat 2D one on ?view=2d (or when WebGL2 is missing).
+function makeView() {
+  if (new URLSearchParams(location.search).get('view') !== '2d') {
+    try { return new Render3D(canvas); } catch (e) { console.warn('3D view unavailable, using 2D:', e); }
+  }
+  return new Render2D(canvas);
+}
+const view = makeView();
+const cam = view.cam;
 let now = 0; // frame clock (ms), from requestAnimationFrame
 
 let ws = null;
@@ -46,64 +54,60 @@ function reconnectSoon() {
   connect();
 }
 
-function toTile(ev) {
+// local: the mouse event in CSS px relative to the canvas.
+function local(ev) {
   const r = canvas.getBoundingClientRect();
-  const fx = cam.x + (ev.clientX - r.left - r.width / 2) / cam.scale;
-  const fy = cam.y + (ev.clientY - r.top - r.height / 2) / cam.scale;
-  return { f: { x: fx, y: fy }, t: { x: Math.floor(fx), y: Math.floor(fy) } };
+  return [ev.clientX - r.left, ev.clientY - r.top];
 }
 
-// toScreen is toTile's inverse: a point in tiles (float) to viewport px.
+// toScreen: a point in tiles (float) to viewport px.
 function toScreen(fx, fy) {
   const r = canvas.getBoundingClientRect();
-  return { x: r.left + r.width / 2 + (fx - cam.x) * cam.scale, y: r.top + r.height / 2 + (fy - cam.y) * cam.scale };
+  const p = view.toScreen(fx, fy, store);
+  return { x: r.left + p.x, y: r.top + p.y };
 }
 
-function heroNear(f) {
-  let best = 0, bestD = 0.5;
-  for (const h of store.cur?.heroes || []) {
-    if (h.state === 'dead' || h.state === 'gone' || h.state === 'town' || h.state === 'carried') continue;
-    const p = store.pos('heroes', h.id, now);
-    const d = Math.hypot(p.x - f.x, p.y - f.y);
-    if (d < bestD) { best = h.id; bestD = d; }
-  }
-  return best;
+let panning = false, lastMouse = null;
+function hover(ev) {
+  lastMouse = local(ev);
+  const k = view.pick(...lastMouse, store, now);
+  ui.cursor = k?.t || null;
+  ui.cursorF = k?.f || null;
+  ui.cursorP = k?.p || null;
+  ui.hover = k?.hero || 0;
+  return k;
 }
-
-let panFrom = null;
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (ev) => {
-  const { t } = toTile(ev);
-  if (ev.button === 2 || ev.button === 1) { panFrom = { x: ev.clientX, y: ev.clientY, cx: cam.x, cy: cam.y }; return; }
+  if (ev.button === 2 || ev.button === 1) { panning = true; view.panStart(...local(ev)); return; }
+  const t = hover(ev)?.t;
+  if (!t) return;
   const tool = TOOLS.find((x) => x.id === ui.tool);
   if (tool.drag) ui.drag = { a: t, b: t };
   else fire(t, t);
 });
 window.addEventListener('mousemove', (ev) => {
-  if (panFrom) {
-    cam.x = panFrom.cx - (ev.clientX - panFrom.x) / cam.scale;
-    cam.y = panFrom.cy - (ev.clientY - panFrom.y) / cam.scale;
-    return;
-  }
-  const { f, t } = toTile(ev);
-  ui.cursor = t;
-  ui.cursorF = f;
-  ui.hover = heroNear(f);
-  if (ui.drag) ui.drag.b = t;
+  if (panning) { view.panTo(...local(ev)); return; }
+  const t = hover(ev)?.t;
+  if (ui.drag && t) ui.drag.b = t;
 });
 window.addEventListener('mouseup', () => {
-  panFrom = null;
+  if (panning) { panning = false; view.panEnd(); }
   if (ui.drag) { fire(ui.drag.a, ui.drag.b); ui.drag = null; }
 });
 canvas.addEventListener('wheel', (ev) => {
   ev.preventDefault();
-  cam.scale = Math.max(8, Math.min(96, cam.scale * (ev.deltaY < 0 ? 1.15 : 1 / 1.15)));
+  view.zoom(ev.deltaY < 0 ? 1 / 1.15 : 1.15, ...local(ev));
 }, { passive: false });
+const keys = new Set(); // held keys, for the camera (WASD/arrows, Q/E)
 window.addEventListener('keydown', (ev) => {
   const t = TOOLS.find((x) => x.key === ev.key);
   if (t) ui.setTool(t.id);
   if (ev.key === ' ') ui.setSpeed(store.cur?.speed ? 0 : 1);
+  keys.add(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
 });
+window.addEventListener('keyup', (ev) => keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key));
+window.addEventListener('blur', () => keys.clear());
 
 function fire(a, b) {
   const cmd = commandFor(ui.tool, a, b, store, () => ui.hover);
@@ -111,9 +115,17 @@ function fire(a, b) {
 }
 
 function frame(t) {
+  const dt = Math.min(0.1, (t - now) / 1000);
   now = t;
   if (canvas.width !== Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))) view.resize();
-  view.draw(store, cam, now, ui);
+  if (keys.size) view.nudge(keys, dt);
+  // The world moves under a still mouse (and the camera with the keys): re-pick.
+  if (lastMouse && !panning) {
+    const k = view.pick(...lastMouse, store, now);
+    ui.cursor = k?.t || null; ui.cursorF = k?.f || null; ui.cursorP = k?.p || null; ui.hover = k?.hero || 0;
+    if (ui.drag && k?.t) ui.drag.b = k.t;
+  }
+  view.draw(store, now, ui);
   requestAnimationFrame(frame);
 }
 
